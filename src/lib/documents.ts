@@ -162,18 +162,29 @@ export async function quoteToInvoice(quote: Row, org: Org, docType: "invoice" | 
   return inv as Row;
 }
 
-/** Eindfactuur: kopieert lijnen van de offerte en trekt betaalde voorschotfacturen af. */
+/**
+ * Eindfactuur: kopieert lijnen van de offerte en trekt de voorschotfacturen af als negatieve lijnen
+ * (zelfde btw-tarief). Zo wordt btw enkel nog geheven op het saldo: op het voorschot was ze al verschuldigd.
+ */
 export async function finalInvoiceFromQuote(quote: Row, org: Org) {
   const sb = supabaseBrowser();
-  const { data: deposits } = await sb.from("invoices").select("id,number,total_incl,status").eq("quote_id", quote.id).eq("doc_type", "deposit").neq("status", "draft");
-  const prepaid = (deposits ?? []).reduce((a, d) => a.plus(D(d.total_incl)), D(0));
+  const { data: deposits } = await sb.from("invoices").select("id,number,total_incl,status").eq("quote_id", quote.id).eq("doc_type", "deposit").not("status", "in", "(draft,cancelled,credited)");
   const { data: inv, error } = await sb.from("invoices").insert({
     ...pick(quote, DOC_COPY), org_id: org.id, doc_type: "final", quote_id: quote.id, due_date: dueDateFor(org), template: org.invoice_template, payable: 0,
-    prepaid_amount: prepaid.toFixed(2), deposit_invoice_ids: (deposits ?? []).map((d) => d.id),
-    notes: [quote.notes, deposits?.length ? `Voorschotfactuur(en): ${(deposits ?? []).map((d) => d.number).join(", ")}` : null].filter(Boolean).join("\n") || null,
+    prepaid_amount: 0, deposit_invoice_ids: (deposits ?? []).map((d) => d.id),
+    notes: [quote.notes, deposits?.length ? `Verrekende voorschotfactuur(en): ${(deposits ?? []).map((d) => d.number).join(", ")}` : null].filter(Boolean).join("\n") || null,
   }).select().single();
   if (error) { toast.error(error.message); return null; }
   await copyLines("quote_lines", "quote_id", quote.id, "invoice_lines", "invoice_id", inv.id, org.id);
+  if (deposits?.length) {
+    const { data: dl } = await sb.from("invoice_lines").select("*").in("invoice_id", deposits.map((d) => d.id)).order("position");
+    const num = new Map(deposits.map((d) => [d.id, d.number]));
+    const rows = (dl ?? []).map((l, i) => ({
+      org_id: org.id, invoice_id: inv.id, position: 1000 + i, name: `Verrekend voorschot (factuur ${num.get(l.invoice_id)})`,
+      quantity: D(l.quantity).neg().toString(), unit_price: l.unit_price, vat_rate: l.vat_rate, discount_type: l.discount_type, discount_value: l.discount_value,
+    }));
+    if (rows.length) await sb.from("invoice_lines").insert(rows);
+  }
   await sb.from("quotes").update({ status: "converted_invoice", invoice_id: inv.id }).eq("id", quote.id);
   return inv as Row;
 }

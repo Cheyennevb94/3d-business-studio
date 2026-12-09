@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { XMLParser } from "fast-xml-parser";
 import { D, r2, Decimal } from "./money";
 import { computeTotals, type DocInput, type VatCategory } from "./vat";

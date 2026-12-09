@@ -11,6 +11,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { cn } from "@/components/ui";
 import type { TKey } from "@/lib/i18n";
 import { GlobalSearch } from "./search";
+import { AppAutomations } from "./automations";
 
 const NAV: { group: TKey; items: { href: string; key: TKey; icon: typeof Users }[] }[] = [
   { group: "dashboard", items: [{ href: "/", key: "dashboard", icon: LayoutDashboard }] },
@@ -170,6 +171,7 @@ export function Shell({ children }: { children: ReactNode }) {
         ))}
       </nav>
       <GlobalSearch open={searchOpen} setOpen={setSearchOpen} />
+      <AppAutomations />
     </div>
   );
 }

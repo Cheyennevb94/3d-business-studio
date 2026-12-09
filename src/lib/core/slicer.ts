@@ -102,7 +102,7 @@ export async function parse3mf(buf: ArrayBuffer): Promise<SlicerInfo> {
   const arr = <T,>(n: T | T[] | undefined): T[] => (n == null ? [] : Array.isArray(n) ? n : [n]);
   const sliceInfo = zip.file("Metadata/slice_info.config");
   const gcodeFiles = zip.file(/Metadata\/plate_\d+\.gcode$/);
-  let info = empty(gcodeFiles.length ? "gcode.3mf" : "3mf");
+  const info = empty(gcodeFiles.length ? "gcode.3mf" : "3mf");
 
   if (sliceInfo) {
     const x = parser.parse(await sliceInfo.async("string"));
@@ -161,7 +161,8 @@ export async function parse3mf(buf: ArrayBuffer): Promise<SlicerInfo> {
     // Bambu-projecten verwijzen naar 3D/Objects/*.model
     if (!geo) {
       const subs = zip.file(/^3D\/Objects\/.*\.model$/);
-      let min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity], found = false;
+      const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      let found = false;
       for (const f of subs.slice(0, 20)) {
         const b = boundsRaw(await f.async("string"));
         if (b) { found = true; for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], b.min[k]); max[k] = Math.max(max[k], b.max[k]); } }

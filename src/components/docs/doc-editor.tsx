@@ -73,10 +73,21 @@ export function DocEditor({ kind, doc, update, lines: L, readOnly }: Props) {
     [org, doc.customer_snapshot, JSON.stringify(ctxExtras), ossYtd],
   );
 
-  // btw-beslissing bewaren wanneer ze verandert (alleen in bewerkbare documenten)
+  const autoVat = org.automations?.auto_vat !== false;
+  const stored = doc.vat_decision ?? {};
+  const decisionDiffers = !!decision && (stored.scenario !== decision.scenario || stored.category !== decision.category || stored.legalMention !== decision.legalMention || stored.needsConfirmation !== decision.needsConfirmation);
+  const applyDecision = () => {
+    if (!decision) return;
+    update({
+      vat_category: decision.category,
+      legal_mention: decision.legalMention,
+      vat_decision: { ...decision, ctx: ctxExtras },
+      ...(kind === "invoice" ? { vat_confirmed: autoVat ? !decision.needsConfirmation : false } : {}),
+    });
+  };
+  // btw-beslissing bewaren wanneer ze verandert (alleen in bewerkbare documenten en als de automatisering aan staat)
   useEffect(() => {
-    if (readOnly || !decision) return;
-    const stored = doc.vat_decision ?? {};
+    if (readOnly || !decision || !autoVat) return;
     if (stored.scenario !== decision.scenario || stored.category !== decision.category || stored.legalMention !== decision.legalMention || stored.needsConfirmation !== decision.needsConfirmation) {
       update({
         vat_category: decision.category,
@@ -155,6 +166,12 @@ export function DocEditor({ kind, doc, update, lines: L, readOnly }: Props) {
                   <Checkbox label="Goederen verlaten de EU (uitvoerbewijs aanwezig)" checked={!!ctxExtras.goodsLeaveEU} onChange={(b) => !readOnly && update({ vat_decision: { ...(doc.vat_decision ?? {}), ctx: { ...ctxExtras, goodsLeaveEU: b }, scenario: null } })} />
                 )}
               </div>
+              {!autoVat && !readOnly && decisionDiffers && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg bg-brand/10 p-3"><span>Automatische btw staat uit. Dit is het voorstel; pas het toe als het klopt.</span><Button size="sm" variant="primary" onClick={applyDecision}>Btw-voorstel toepassen</Button></div>
+              )}
+              {!autoVat && kind === "invoice" && !decision.needsConfirmation && !readOnly && (
+                <Checkbox label="Btw-behandeling bevestigd" checked={!!doc.vat_confirmed} onChange={(b) => update({ vat_confirmed: b })} />
+              )}
               {destRate != null && !readOnly && (
                 <Button size="sm" onClick={() => L.lines.forEach((l) => L.update(l.id, { vat_rate: destRate }))}>Pas {destRate}% ({decision.rateCountry}) toe op alle lijnen</Button>
               )}

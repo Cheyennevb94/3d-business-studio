@@ -20,7 +20,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   const { id } = use(params);
   const org = useOrg();
   const router = useRouter();
-  const { row: o, setRow, loading } = useRecord("orders", id);
+  const { row: o, setRow, loading, reload } = useRecord("orders", id);
   const { update, state } = useAutosave("orders", o, setRow as (r: Row) => void);
   const items = useList("order_items", { filters: [["order_id", "eq", id]], order: [["created_at", true]] });
   const jobs = useList("print_jobs", { filters: [["order_id", "eq", id]], order: [["planned_start", true]] });
@@ -105,6 +105,12 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
               <Field label="Track-and-trace"><Input value={o.tracking_number ?? ""} onChange={(e) => update({ tracking_number: e.target.value })} /></Field>
               {o.tracking_number && o.carrier === "bpost" && <a className="text-sm text-brand underline" target="_blank" rel="noreferrer" href={`https://track.bpost.cloud/btr/web/#/search?itemCode=${encodeURIComponent(o.tracking_number)}&lang=nl`}>Volg zending</a>}
               {o.status !== "shipped" && o.tracking_number && <Button icon={<CheckCircle2 className="size-4" />} onClick={() => update({ status: "shipped", shipped_at: new Date().toISOString() })}>Markeer als verzonden</Button>}
+              {o.source === "etsy" && o.etsy_receipt_id && o.tracking_number && o.carrier && <Button onClick={async () => {
+                if (!confirm("Trackingcode naar Etsy sturen? De koper krijgt dan een verzendmelding van Etsy.")) return;
+                const res = await fetch("/api/etsy/tracking", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId: org.id, orderId: o.id }) });
+                const j = await res.json(); if (!res.ok) return toast.error(j.error);
+                toast.ok("Tracking doorgegeven aan Etsy."); reload();
+              }}>Tracking naar Etsy sturen</Button>}
               {o.shipped_at && <p className="text-xs text-muted">Verzonden op {new Date(o.shipped_at).toLocaleDateString("nl-BE")}</p>}
             </div>
           </Card>

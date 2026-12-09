@@ -18,10 +18,9 @@ import { customerName } from "@/lib/types";
 type Tab = "bedrijf" | "btw" | "betaling" | "huisstijl" | "teksten" | "calculator" | "automatisering" | "integraties" | "gebruikers" | "privacy" | "demo" | "account";
 
 const AUTOMATIONS: { key: string; label: string; hint: string }[] = [
-  { key: "auto_customer_fill", label: "Klantgegevens automatisch invullen", hint: "Bij het kiezen van een klant op offertes en facturen." },
   { key: "auto_vat", label: "Btw automatisch bepalen", hint: "Bijzondere regelingen vragen altijd je bevestiging." },
   { key: "auto_stock_on_print", label: "Filamentvoorraad bijwerken bij afgeronde printopdrachten", hint: "Trekt het geregistreerde verbruik af van de gekozen rol." },
-  { key: "low_stock_warnings", label: "Waarschuwen bij lage voorraad", hint: "Op het dashboard." },
+  { key: "low_stock_warnings", label: "Waarschuwen bij lage voorraad", hint: "Op het dashboard, voor filament en verpakkingen/onderdelen met een minimum." },
   { key: "maintenance_warnings", label: "Waarschuwen voor printeronderhoud", hint: "Op basis van printuren sinds het laatste onderhoud." },
   { key: "prepare_reminders", label: "Betalingsherinneringen voorbereiden", hint: "Vervallen facturen verschijnen op het dashboard. Versturen gebeurt pas na jouw klik." },
   { key: "recurring_invoices", label: "Terugkerende facturen als concept aanmaken", hint: "Op de vervaldatum verschijnt een concept; jij maakt het definitief." },
