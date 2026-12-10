@@ -10,7 +10,7 @@ import { parseSlicerFile, type SlicerInfo } from "@/lib/core/slicer";
 import { formatEUR, formatNum, formatPct, D } from "@/lib/core/money";
 import { Button, Card, Field, Input, Modal, Notice, PageHeader, Select, Tabs, cn, toast } from "@/components/ui";
 import { MATERIALS } from "@/lib/types";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { db } from "@/lib/db/client";
 import { dueDateFor } from "@/lib/documents";
 
 type Fil = { spool_id?: string; label: string; material: string; pricePerKg: string; grams: string; supportGrams: string; color?: string };
@@ -43,7 +43,7 @@ function Inner() {
   useEffect(() => {
     const id = params.get("id");
     if (!id) return;
-    supabaseBrowser().from("calculations").select("*").eq("id", id).single().then(({ data }) => {
+    db().from("calculations").select("*").eq("id", id).single().then(({ data }) => {
       if (!data) return;
       setName(data.name); setCalcId(data.id);
       if (data.input?.v) setV((x) => ({ ...x, ...data.input.v }));

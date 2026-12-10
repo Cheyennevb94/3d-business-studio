@@ -13,6 +13,7 @@ import { fdate } from "@/components/list-tools";
 import { D, formatEUR } from "@/lib/core/money";
 import { periodFor, inPeriod } from "@/lib/reports";
 import { parseCsv, etsyCsvToReceipts } from "@/lib/core/etsy-csv";
+import { api } from "@/lib/db/client";
 
 function countryIso() {
   const map = new Map<string, string>();
@@ -59,7 +60,7 @@ function Inner() {
 
   const sync = async (what: string) => {
     setBusy(what);
-    const res = await fetch("/api/etsy/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId: org!.id, what }) });
+    const res = await api("/api/etsy/sync", { orgId: org!.id, what });
     const j = await res.json(); setBusy(null);
     if (!res.ok) return toast.error(j.error);
     toast.ok(`Gesynchroniseerd: ${j.orders} nieuwe bestellingen, ${j.updated} bijgewerkt, ${j.fees} kostenlijnen, ${j.listings} nieuwe producten.`);
@@ -71,7 +72,7 @@ function Inner() {
     try {
       const receipts = etsyCsvToReceipts(parseCsv(await f.text()), countryIso());
       if (!receipts.length) throw new Error("Geen bestellingen gevonden. Gebruik de export ‘Sold Order Items’ of ‘Sold Orders’.");
-      const res = await fetch("/api/etsy/import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId: org!.id, receipts, createInvoiceDraft: org?.etsy_settings?.auto_invoice_drafts !== false }) });
+      const res = await api("/api/etsy/import", { orgId: org!.id, receipts, createInvoiceDraft: org?.etsy_settings?.auto_invoice_drafts !== false });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
       toast.ok(`${j.created} bestellingen geïmporteerd, ${j.existing} bestonden al.`);
@@ -99,7 +100,7 @@ function Inner() {
               <Notice tone="warn" title="Wacht op Etsy-app-goedkeuring">Om te koppelen is een Etsy-ontwikkelaarsapp nodig (gratis, aan te vragen op etsy.com/developers). Zodra je de keystring en shared secret hebt, worden ze veilig op de server ingesteld en kan je hier koppelen. Callback-URL: <code className="break-all">{typeof window !== "undefined" ? `${location.origin}/api/etsy/callback` : ""}</code></Notice>
             ) : (
               <><p className="text-sm">Je wordt doorgestuurd naar Etsy om toegang te geven. We vragen enkel leesrechten op bestellingen en listings, plus het doorsturen van trackingcodes.</p>
-                {admin && <a href={`/api/etsy/connect?org=${org?.id}`}><Button className="mt-3" variant="primary" icon={<Link2 className="size-4" />} disabled={!configured}>Verbinden met Etsy</Button></a>}</>
+                {admin && <Button className="mt-3" variant="primary" icon={<Link2 className="size-4" />} disabled={!configured} onClick={async () => { const r = await api("/api/etsy/connect", { orgId: org!.id }); const j = await r.json(); if (!r.ok) return toast.error(j.error); window.location.href = j.url; }}>Verbinden met Etsy</Button>}</>
             )}
           </Card>
           <Card title="Zonder koppeling">
@@ -132,7 +133,7 @@ function Inner() {
               <Checkbox label="Conceptfactuur maken per bestelling" hint="Btw moet je per factuur bevestigen; er wordt niets automatisch definitief gemaakt of verstuurd." checked={eo.etsy_settings?.auto_invoice_drafts !== false} onChange={(b) => update({ etsy_settings: { ...eo.etsy_settings, auto_invoice_drafts: b } })} />
               <Checkbox label="Nieuwe Etsy-listings als product toevoegen" checked={eo.etsy_settings?.import_listings !== false} onChange={(b) => update({ etsy_settings: { ...eo.etsy_settings, import_listings: b } })} />
               {connected && <div className="flex flex-wrap gap-2 pt-2"><Button size="sm" loading={busy === "listings"} onClick={() => sync("listings")}>Producten ophalen</Button><Button size="sm" loading={busy === "fees"} onClick={() => sync("fees")}>Kosten ophalen</Button>
-                <Button size="sm" variant="ghost" icon={<Unlink className="size-4" />} onClick={async () => { await fetch("/api/etsy/disconnect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId: org!.id }) }); integ.reload(); toast.ok("Etsy ontkoppeld."); }}>Ontkoppelen</Button></div>}
+                <Button size="sm" variant="ghost" icon={<Unlink className="size-4" />} onClick={async () => { await api("/api/etsy/disconnect", { orgId: org!.id }); integ.reload(); toast.ok("Etsy ontkoppeld."); }}>Ontkoppelen</Button></div>}
             </div>
           </Card>}
           <p className="text-xs text-muted">Btw die Etsy int en zelf afdraagt (bv. VK, Noorwegen) wordt apart gehouden op de factuur en niet als jouw btw geteld. Trackingcodes worden pas naar Etsy gestuurd als je dat bij een bestelling uitdrukkelijk kiest.</p>

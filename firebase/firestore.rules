@@ -1,0 +1,174 @@
+rules_version = '2';
+// 3D Business Studio – Firestore-beveiligingsregels.
+// Elke rij heeft org_id; toegang enkel voor leden van die organisatie. Boekhouders hebben alleen-lezen.
+// Definitieve facturen zijn onveranderbaar (behalve verzend-/archiefgegevens); nummering, betalingen en
+// koppelingen worden enkel door de server (Admin SDK) geschreven.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function memberDoc(org) { return /databases/$(database)/documents/memberships/$(org + '_' + request.auth.uid); }
+    function isMember(org) { return signedIn() && org is string && exists(memberDoc(org)); }
+    function role(org) { return get(memberDoc(org)).data.role; }
+    function canWrite(org) { return isMember(org) && role(org) in ['owner', 'admin', 'staff']; }
+    function isAdmin(org) { return isMember(org) && role(org) in ['owner', 'admin']; }
+    function sameOrg() { return request.resource.data.org_id == resource.data.org_id; }
+    function invoiceDraft(id) { let p = /databases/$(database)/documents/invoices/$(id); return exists(p) && get(p).data.status == 'draft'; }
+
+    match /organizations/{org} {
+      allow read: if isMember(org);
+      allow update: if isAdmin(org) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'is_demo']);
+      allow create, delete: if false;
+    }
+    match /memberships/{id} {
+      allow read: if signedIn() && (resource.data.user_id == request.auth.uid || isMember(resource.data.org_id));
+      allow write: if false;
+    }
+    match /user_prefs/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+    match /number_sequences/{id} { allow read, write: if false; }
+    match /audit_log/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id) && request.resource.data.changed_by == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /invoices/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id) && request.resource.data.status == 'draft'
+        && request.resource.data.get('number', null) == null && request.resource.data.get('amount_paid', 0) == 0;
+      allow update: if canWrite(resource.data.org_id) && sameOrg() && (
+        (resource.data.status == 'draft' && request.resource.data.status == 'draft'
+          && request.resource.data.get('number', null) == null
+          && request.resource.data.get('amount_paid', 0) == resource.data.get('amount_paid', 0))
+        || (resource.data.status != 'draft'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'sent_at', 'pdf_path', 'ubl_path', 'reminder_level', 'last_reminder_at', 'updated_at'])
+          && (request.resource.data.status == resource.data.status || (resource.data.status == 'final' && request.resource.data.status == 'sent'))
+          && (resource.data.get('pdf_path', null) == null || request.resource.data.get('pdf_path', null) == resource.data.get('pdf_path', null))
+          && (resource.data.get('ubl_path', null) == null || request.resource.data.get('ubl_path', null) == resource.data.get('ubl_path', null)))
+      );
+      allow delete: if canWrite(resource.data.org_id) && resource.data.status == 'draft';
+    }
+    match /invoice_lines/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id) && invoiceDraft(request.resource.data.invoice_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg() && request.resource.data.invoice_id == resource.data.invoice_id && invoiceDraft(resource.data.invoice_id);
+      allow delete: if canWrite(resource.data.org_id) && invoiceDraft(resource.data.invoice_id);
+    }
+    match /print_jobs/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id) && request.resource.data.status != 'done' && request.resource.data.get('stock_deducted', false) == false;
+      allow update: if canWrite(resource.data.org_id) && sameOrg()
+        && (request.resource.data.status == resource.data.status || request.resource.data.status != 'done')
+        && request.resource.data.get('stock_deducted', false) == resource.data.get('stock_deducted', false);
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /payments/{id} { allow read: if isMember(resource.data.org_id); allow write: if false; }
+    match /payment_requests/{id} { allow read: if isMember(resource.data.org_id); allow write: if false; }
+    match /peppol_messages/{id} { allow read: if isMember(resource.data.org_id); allow write: if false; }
+    match /integrations/{id} { allow read: if isMember(resource.data.org_id); allow write: if false; }
+    match /etsy_receipts/{id} { allow read: if isMember(resource.data.org_id); allow write: if false; }
+    match /etsy_fees/{id} { allow read: if isMember(resource.data.org_id); allow write: if false; }
+    match /customers/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /suppliers/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /printers/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /printer_maintenance/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /filament_spools/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /inventory_items/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /purchases/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /products/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /calculations/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /quotes/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /quote_lines/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /invoice_reminders/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /recurring_invoices/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /orders/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /order_items/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /expenses/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+    match /inbound_documents/{id} {
+      allow read: if isMember(resource.data.org_id);
+      allow create: if canWrite(request.resource.data.org_id);
+      allow update: if canWrite(resource.data.org_id) && sameOrg();
+      allow delete: if canWrite(resource.data.org_id);
+    }
+  }
+}

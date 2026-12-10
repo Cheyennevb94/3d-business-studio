@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { supabaseBrowser } from "./supabase/client";
+import { db, watch } from "./db/client";
 import { useApp } from "./app-context";
 import type { Row } from "./types";
 import { toast } from "@/components/ui";
@@ -10,7 +10,7 @@ type Filter = [string, "eq" | "neq" | "gte" | "lte" | "in" | "is" | "ilike", any
 export interface ListOpts { select?: string; order?: [string, boolean?][]; filters?: Filter[]; limit?: number; realtime?: boolean; enabled?: boolean }
 
 export function useList<T extends Row = Row>(table: string, opts: ListOpts = {}) {
-  const sb = supabaseBrowser();
+  const sb = db();
   const { org } = useApp();
   const [rows, setRows] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,20 +29,18 @@ export function useList<T extends Row = Row>(table: string, opts: ListOpts = {})
     setLoading(false);
   }, [sb, table, org, key, enabled]);
   useEffect(() => { reload(); }, [reload]);
-  // synchronisatie tussen toestellen via Supabase Realtime
+  // synchronisatie tussen toestellen via Firestore-listeners
   useEffect(() => {
     if (!org || opts.realtime === false || !enabled) return;
     let timer: ReturnType<typeof setTimeout>;
-    const ch = sb.channel(`${table}-${org.id}-${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table, filter: `org_id=eq.${org.id}` }, () => { clearTimeout(timer); timer = setTimeout(reload, 400); })
-      .subscribe();
-    return () => { clearTimeout(timer); sb.removeChannel(ch); };
-  }, [sb, table, org, reload, opts.realtime, enabled]);
+    const stop = watch(table, org.id, () => { clearTimeout(timer); timer = setTimeout(reload, 300); });
+    return () => { clearTimeout(timer); stop(); };
+  }, [table, org, reload, opts.realtime, enabled]);
   return { rows, setRows, loading, reload };
 }
 
 export function useRecord<T extends Row = Row>(table: string, id: string | null | undefined, select = "*") {
-  const sb = supabaseBrowser();
+  const sb = db();
   const [row, setRow] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const reload = useCallback(async () => {
@@ -58,7 +56,7 @@ export function useRecord<T extends Row = Row>(table: string, id: string | null 
 
 /** Automatisch opslaan: houdt lokale wijzigingen bij en schrijft ze na 700 ms weg. */
 export function useAutosave<T extends Row>(table: string, row: T | null, setRow: (r: T) => void, opts: { disabled?: boolean; onSaved?: (r: T) => void } = {}) {
-  const sb = supabaseBrowser();
+  const sb = db();
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const pending = useRef<Record<string, any>>({});
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -98,35 +96,46 @@ export function useAutosave<T extends Row>(table: string, row: T | null, setRow:
 }
 
 export async function insertRow<T extends Row = Row>(table: string, orgId: string, values: Record<string, any>): Promise<T | null> {
-  const sb = supabaseBrowser();
+  const sb = db();
   const { data, error } = await sb.from(table).insert({ org_id: orgId, ...values }).select().single();
   if (error) { toast.error(error.message); return null; }
   return data as T;
 }
 export async function updateRow(table: string, id: string, values: Record<string, any>) {
-  const { error } = await supabaseBrowser().from(table).update(values).eq("id", id);
+  const { error } = await db().from(table).update(values).eq("id", id);
   if (error) { toast.error(error.message); return false; }
   return true;
 }
+const CASCADE: Record<string, [string, string][]> = {
+  invoices: [["invoice_lines", "invoice_id"], ["invoice_reminders", "invoice_id"]],
+  quotes: [["quote_lines", "quote_id"]],
+  orders: [["order_items", "order_id"], ["print_jobs", "order_id"]],
+  printers: [["printer_maintenance", "printer_id"]],
+};
+/** Verwijdert een rij (en de onderliggende rijen, zoals de databank vroeger deed). */
 export async function deleteRow(table: string, id: string) {
-  const { error } = await supabaseBrowser().from(table).delete().eq("id", id);
+  for (const [child, fk] of CASCADE[table] ?? []) {
+    const { error } = await db().from(child).delete().eq(fk, id);
+    if (error) { toast.error(error.message); return false; }
+  }
+  const { error } = await db().from(table).delete().eq("id", id);
   if (error) { toast.error(error.message); return false; }
   return true;
 }
 export async function nextNumber(orgId: string, series: string): Promise<string | null> {
-  const { data, error } = await supabaseBrowser().rpc("next_number", { p_org: orgId, p_series: series });
+  const { data, error } = await db().rpc("next_number", { p_org: orgId, p_series: series });
   if (error) { toast.error(error.message); return null; }
   return data as string;
 }
 export async function signedUrl(path: string | null | undefined, seconds = 3600) {
   if (!path) return null;
-  const { data } = await supabaseBrowser().storage.from("org-files").createSignedUrl(path, seconds);
+  const { data } = await db().storage.from("org-files").createSignedUrl(path, seconds);
   return data?.signedUrl ?? null;
 }
 export async function uploadFile(orgId: string, folder: string, file: File | Blob, name?: string) {
   const fname = (name ?? (file as File).name ?? "bestand").replace(/[^\w.\-]+/g, "_");
   const path = `${orgId}/${folder}/${Date.now()}-${fname}`;
-  const { error } = await supabaseBrowser().storage.from("org-files").upload(path, file, { upsert: false, contentType: (file as File).type || undefined });
+  const { error } = await db().storage.from("org-files").upload(path, file, { upsert: false, contentType: (file as File).type || undefined });
   if (error) { toast.error(error.message); return null; }
   return path;
 }

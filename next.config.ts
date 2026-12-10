@@ -13,7 +13,8 @@ const nextConfig: NextConfig = {
       "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
     },
   },
-  serverExternalPackages: ["@react-pdf/renderer"],
+  serverExternalPackages: ["@react-pdf/renderer", "firebase-admin"],
+  outputFileTracingIncludes: { "/api/setup": ["./firebase/**"] },
   async headers() {
     return [
       { source: "/(.*)", headers: securityHeaders },

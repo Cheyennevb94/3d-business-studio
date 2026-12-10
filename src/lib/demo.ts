@@ -1,20 +1,21 @@
 "use client";
-import { supabaseBrowser } from "./supabase/client";
+import { db } from "./db/client";
 
 /** Maakt een aparte demo-organisatie met fictieve gegevens. Echte gegevens blijven volledig gescheiden. */
 export async function createDemoOrg(): Promise<string> {
-  const sb = supabaseBrowser();
+  const sb = db();
   const { data: orgId, error } = await sb.rpc("create_organization", { p_name: "Demo 3D Atelier", p_demo: true });
   if (error) throw error;
   const id = orgId as string;
-  await sb.from("organizations").update({
+  const sb2 = db(id);
+  await sb2.from("organizations").update({
     owner_name: "Demo Gebruiker", street: "Voorbeeldstraat 1", postal_code: "9000", city: "Gent", country: "BE", enterprise_number: "0000.000.097",
     vat_number: "BE0000000097", email: "demo@example.com", iban: "BE68539007547034", bic: "GKCCBEBB", onboarding_completed: true,
     terms_conditions: "Dit zijn fictieve demovoorwaarden.", payment_methods: { bank: true, cash: true, mollie: false, etsy: true },
   }).eq("id", id);
-  const { data: printers } = await sb.from("printers").select("id,name").eq("org_id", id).order("sort");
-  await Promise.all((printers ?? []).map((p, i) => sb.from("printers").update({ purchase_price: [1899, 1899, 399, 1299, 999][i] ?? 500, power_w: [180, 180, 95, 160, 140][i] ?? 120, maintenance_per_hour: 0.08, wear_per_hour: 0.05, total_print_hours: [412, 388, 960, 120, 45][i] ?? 0 }).eq("id", p.id)));
-  const ins = async (t: string, rows: Record<string, unknown>[]) => { const { data } = await sb.from(t).insert(rows.map((r) => ({ org_id: id, ...r }))).select(); return data ?? []; };
+  const { data: printers } = await sb2.from("printers").select("id,name").eq("org_id", id).order("sort");
+  await Promise.all((printers ?? []).map((p, i) => sb2.from("printers").update({ purchase_price: [1899, 1899, 399, 1299, 999][i] ?? 500, power_w: [180, 180, 95, 160, 140][i] ?? 120, maintenance_per_hour: 0.08, wear_per_hour: 0.05, total_print_hours: [412, 388, 960, 120, 45][i] ?? 0 }).eq("id", p.id)));
+  const ins = async (t: string, rows: Record<string, unknown>[]) => { const { data } = await sb2.from(t).insert(rows.map((r) => ({ org_id: id, ...r }))).select(); return data ?? []; };
   const [sup] = await ins("suppliers", [{ name: "Filament Demo BV", email: "info@example.com", country: "BE" }]);
   await ins("filament_spools", [
     { brand: "Bambu Lab", material: "PLA", color_name: "Zwart", color_hex: "#111111", weight_g: 1000, remaining_g: 640, purchase_price: 19.99, supplier_id: sup?.id, location: "Rek A1", code: "DEMO-PLA-BLK" },
@@ -63,7 +64,7 @@ export async function createDemoOrg(): Promise<string> {
     if (!inv) continue;
     await ins("invoice_lines", [{ invoice_id: inv.id, name: i ? "Gepersonaliseerde sleutelhanger" : "Naambordje deur", quantity: i ? 20 : 1, unit_price: i ? 7.43 : 20.66, vat_rate: 21, net }]);
     await sb.rpc("finalize_invoice", { p_id: inv.id });
-    if (!i) await ins("payments", [{ invoice_id: inv.id, amount: net + vat, date: d(-8), method: "bank" }]);
+    if (!i) await sb.rpc("record_payment", { p_org: id, payment: { invoice_id: inv.id, amount: net + vat, date: d(-8), method: "bank" } });
   }
   return id;
 }

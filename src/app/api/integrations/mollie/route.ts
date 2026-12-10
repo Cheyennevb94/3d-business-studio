@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { requireOrgAccess, errorResponse, HttpError } from "@/lib/supabase/server";
+import { requireOrgAccess, errorResponse, HttpError } from "@/lib/db/server";
 import { encrypt } from "@/lib/integrations/crypto";
 
 export async function POST(req: Request) {
   try {
     const { orgId, apiKey } = await req.json();
-    const { sb } = await requireOrgAccess(orgId, true);
+    const { sb } = await requireOrgAccess(req, orgId, true);
     if (!/^(live|test)_\w{20,}$/.test(apiKey ?? "")) throw new HttpError(400, "Ongeldige Mollie API-sleutel (live_… of test_…).");
     const check = await fetch("https://api.mollie.com/v2/methods", { headers: { authorization: `Bearer ${apiKey}` }, cache: "no-store" });
     if (!check.ok) throw new HttpError(400, "Mollie weigert deze sleutel.");

@@ -1,11 +1,9 @@
 import { normalizeVatNumber } from "@/lib/core/vat";
-import { supabaseServer } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/db/server";
 
 /** Btw-nummercontrole via de officiële VIES REST-API van de Europese Commissie. */
 export async function GET(req: Request) {
-  const sb = await supabaseServer();
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user) return Response.json({ status: "unavailable", error: "Niet aangemeld" }, { status: 401 });
+  try { await requireUser(req); } catch { return Response.json({ status: "unavailable", error: "Niet aangemeld" }, { status: 401 }); }
   const n = normalizeVatNumber(new URL(req.url).searchParams.get("vat"));
   if (!n) return Response.json({ status: "invalid", error: "Ongeldig formaat" });
   try {

@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CalendarClock, ChevronLeft, ChevronRight, Plus, AlertTriangle } from "lucide-react";
-import { useList, updateRow } from "@/lib/data";
+import { useList } from "@/lib/data";
+import { db } from "@/lib/db/client";
 import { useApp } from "@/lib/app-context";
 import type { Row } from "@/lib/types";
 import { Badge, Button, Card, Empty, Modal, Notice, PageHeader, toast } from "@/components/ui";
@@ -37,10 +38,9 @@ export default function Planning() {
 
   const pct = (t: number) => Math.max(0, Math.min(100, ((t - start.getTime()) / (7 * DAY)) * 100));
   const setStatus = async (j: Row, status: string) => {
-    const patch: Record<string, string> = { status };
-    if (status === "done") patch.completed_at = new Date().toISOString();
-    const ok = await updateRow("print_jobs", j.id, patch);
-    if (ok) { toast.ok(status === "done" ? "Klaar gemeld. Filament en printuren zijn bijgewerkt." : "Status bijgewerkt."); jobs.reload(); setSel(null); }
+    const { error } = await db().rpc("set_print_job_status", { p_id: j.id, p_status: status });
+    if (error) toast.error(error.message);
+    else { toast.ok(status === "done" ? "Klaar gemeld. Filament en printuren zijn bijgewerkt." : "Status bijgewerkt."); jobs.reload(); setSel(null); }
   };
 
   return (

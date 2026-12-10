@@ -2,14 +2,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { use, useEffect, useState } from "react";
 import { Loader2, CheckCircle2, XCircle } from "lucide-react";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { db } from "@/lib/db/client";
 import { computeTotals } from "@/lib/core/vat";
 import { formatEUR } from "@/lib/core/money";
 import { Button, Field, Input, Notice, Textarea } from "@/components/ui";
 
 export default function PublicQuote({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
-  const sb = supabaseBrowser();
+  const sb = db();
   const [q, setQ] = useState<any>(undefined);
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");

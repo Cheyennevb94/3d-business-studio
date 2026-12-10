@@ -1,7 +1,8 @@
 "use client";
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendSignInLinkToEmail, sendPasswordResetEmail } from "firebase/auth";
+import { auth } from "@/lib/db/client";
 import { Button, Field, Input, Notice, Tabs } from "@/components/ui";
 
 function LoginInner() {
@@ -13,34 +14,30 @@ function LoginInner() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(params.get("error") ? { tone: "error", text: "Aanmelden mislukt. Probeer opnieuw." } : null);
-  const sb = supabaseBrowser();
-  const redirectUrl = () => `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+  const redirectUrl = () => `${window.location.origin}/auth/link?next=${encodeURIComponent(next)}`;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setMsg(null);
     try {
       if (mode === "password") {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) throw error;
+        await signInWithEmailAndPassword(auth(), email, password);
         router.replace(next);
       } else if (mode === "signup") {
         if (password.length < 10) throw new Error("Kies een wachtwoord van minstens 10 tekens.");
-        const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: redirectUrl() } });
-        if (error) throw error;
-        if (data.session) router.replace("/onboarding");
-        else setMsg({ tone: "ok", text: "Bevestig je e-mailadres via de link die we je stuurden." });
+        const cred = await createUserWithEmailAndPassword(auth(), email, password);
+        await sendEmailVerification(cred.user, { url: `${window.location.origin}/` }).catch(() => {});
+        router.replace("/onboarding");
       } else if (mode === "magic") {
-        const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectUrl(), shouldCreateUser: false } });
-        if (error) throw error;
+        await sendSignInLinkToEmail(auth(), email, { url: redirectUrl(), handleCodeInApp: true });
+        window.localStorage.setItem("emailForSignIn", email);
         setMsg({ tone: "ok", text: "Check je mailbox voor de aanmeldlink." });
       } else {
-        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth/callback?next=/instellingen?tab=account` });
-        if (error) throw error;
+        await sendPasswordResetEmail(auth(), email);
         setMsg({ tone: "ok", text: "Je ontvangt een e-mail om je wachtwoord opnieuw in te stellen." });
       }
     } catch (err) {
-      setMsg({ tone: "error", text: err instanceof Error ? err.message : "Er ging iets mis." });
+      setMsg({ tone: "error", text: authError(err) });
     } finally { setBusy(false); }
   }
 
@@ -73,5 +70,15 @@ function LoginInner() {
       </div>
     </main>
   );
+}
+function authError(err: unknown) {
+  const code = (err as { code?: string })?.code ?? "";
+  const map: Record<string, string> = {
+    "auth/invalid-credential": "E-mailadres of wachtwoord klopt niet.", "auth/wrong-password": "E-mailadres of wachtwoord klopt niet.", "auth/user-not-found": "Geen account met dit e-mailadres.",
+    "auth/email-already-in-use": "Er bestaat al een account met dit e-mailadres.", "auth/weak-password": "Kies een sterker wachtwoord.", "auth/invalid-email": "Ongeldig e-mailadres.",
+    "auth/too-many-requests": "Te veel pogingen. Probeer het over enkele minuten opnieuw.", "auth/operation-not-allowed": "Deze aanmeldmethode is nog niet ingeschakeld in Firebase.",
+    "auth/unauthorized-continue-uri": "Dit domein is nog niet toegelaten in Firebase Authentication.",
+  };
+  return map[code] ?? (err instanceof Error ? err.message : "Er ging iets mis.");
 }
 export default function Login() { return <Suspense><LoginInner /></Suspense>; }

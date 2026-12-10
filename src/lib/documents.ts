@@ -5,7 +5,7 @@ import { D, r2 } from "./core/money";
 import { makeStructuredReference } from "./core/payment-codes";
 import type { UblDoc } from "./core/ubl";
 import type { Org, Row } from "./types";
-import { supabaseBrowser } from "./supabase/client";
+import { db } from "./db/client";
 import { toast } from "@/components/ui";
 
 export function docInput(doc: Row, lines: Row[]): DocInput {
@@ -64,7 +64,7 @@ export function decide(org: Org, customer: Row | null, extras: Partial<VatContex
 
 /** B2C-afstandsverkopen naar andere EU-landen dit jaar (voor de OSS-drempel). */
 export async function euDistanceSalesYtd(orgId: string): Promise<number> {
-  const sb = supabaseBrowser();
+  const sb = db();
   const year = new Date().getFullYear();
   const { data } = await sb.from("invoices").select("total_excl, doc_type, customer_snapshot").eq("org_id", orgId)
     .in("doc_type", ["invoice", "final", "deposit", "credit_note"]).neq("status", "draft").gte("issue_date", `${year}-01-01`);
@@ -127,7 +127,7 @@ export function dueDateFor(org: Org, from = new Date()) {
 }
 
 async function copyLines(fromTable: string, fromFk: string, fromId: string, toTable: string, toFk: string, toId: string, orgId: string, transform?: (l: Row) => Row) {
-  const sb = supabaseBrowser();
+  const sb = db();
   const { data } = await sb.from(fromTable).select("*").eq(fromFk, fromId).order("position");
   const rows = (data ?? []).map((l) => ({ ...pick(l, LINE_COPY), org_id: orgId, [toFk]: toId, ...(transform ? transform(l) : {}) }));
   if (rows.length) {
@@ -139,7 +139,7 @@ async function copyLines(fromTable: string, fromFk: string, fromId: string, toTa
 
 /** Offerte → conceptfactuur zonder opnieuw iets in te vullen. */
 export async function quoteToInvoice(quote: Row, org: Org, docType: "invoice" | "deposit" = "invoice") {
-  const sb = supabaseBrowser();
+  const sb = db();
   const base = { ...pick(quote, DOC_COPY), org_id: org.id, doc_type: docType, quote_id: quote.id, due_date: dueDateFor(org), template: org.invoice_template, payable: 0, vat_confirmed: false };
   const { data: inv, error } = await sb.from("invoices").insert(base).select().single();
   if (error) { toast.error(error.message); return null; }
@@ -167,7 +167,7 @@ export async function quoteToInvoice(quote: Row, org: Org, docType: "invoice" | 
  * (zelfde btw-tarief). Zo wordt btw enkel nog geheven op het saldo: op het voorschot was ze al verschuldigd.
  */
 export async function finalInvoiceFromQuote(quote: Row, org: Org) {
-  const sb = supabaseBrowser();
+  const sb = db();
   const { data: deposits } = await sb.from("invoices").select("id,number,total_incl,status").eq("quote_id", quote.id).eq("doc_type", "deposit").not("status", "in", "(draft,cancelled,credited)");
   const { data: inv, error } = await sb.from("invoices").insert({
     ...pick(quote, DOC_COPY), org_id: org.id, doc_type: "final", quote_id: quote.id, due_date: dueDateFor(org), template: org.invoice_template, payable: 0,
@@ -191,7 +191,7 @@ export async function finalInvoiceFromQuote(quote: Row, org: Org) {
 
 /** Creditnota (volledig of gedeeltelijk) voor een definitieve factuur. */
 export async function creditNoteFor(inv: Row, org: Org) {
-  const sb = supabaseBrowser();
+  const sb = db();
   const { data: cn, error } = await sb.from("invoices").insert({
     ...pick(inv, DOC_COPY), org_id: org.id, doc_type: "credit_note", credited_invoice_id: inv.id, template: inv.template, payable: 0,
     notes: `Creditnota voor factuur ${inv.number} van ${inv.issue_date}.`, vat_confirmed: true,

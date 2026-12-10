@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { db } from "@/lib/db/client";
 import { useApp } from "@/lib/app-context";
 import { customerName } from "@/lib/types";
 
@@ -19,7 +19,7 @@ export function GlobalSearch({ open, setOpen }: { open: boolean; setOpen: (v: bo
   }, [setOpen]);
   useEffect(() => {
     if (!org || q.trim().length < 2) { setHits([]); return; }
-    const sb = supabaseBrowser();
+    const sb = db();
     const term = `%${q.trim().replace(/[%_,()]/g, " ")}%`;
     const tm = setTimeout(async () => {
       const [c, i, qu, p, o] = await Promise.all([

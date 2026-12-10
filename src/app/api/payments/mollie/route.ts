@@ -1,13 +1,12 @@
-import { requireOrgAccess, errorResponse, HttpError } from "@/lib/supabase/server";
+import { requireOrgAccess, errorResponse, HttpError, appUrl } from "@/lib/db/server";
 import { decrypt } from "@/lib/integrations/crypto";
-import { appUrl } from "@/lib/supabase/anon";
 import { D } from "@/lib/core/money";
 
 /** Maakt een Mollie-betaallink voor het openstaande bedrag van een factuur. */
 export async function POST(req: Request) {
   try {
     const { orgId, invoiceId } = await req.json();
-    const { sb } = await requireOrgAccess(orgId, true);
+    const { sb } = await requireOrgAccess(req, orgId, true);
     const { data: integ } = await sb.from("integrations").select("*").eq("org_id", orgId).eq("provider", "mollie").maybeSingle();
     if (!integ?.secret_enc) throw new HttpError(400, "Mollie is niet gekoppeld (Instellingen → Integraties).");
     const { data: inv } = await sb.from("invoices").select("id,number,payable,amount_paid,status").eq("id", invoiceId).eq("org_id", orgId).single();

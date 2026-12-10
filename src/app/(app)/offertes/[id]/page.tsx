@@ -11,7 +11,7 @@ import { DocEditor, useLines } from "@/components/docs/doc-editor";
 import { renderDocPdf, downloadBlob } from "@/lib/pdf/render";
 import { shareOrMail, printBlob } from "@/components/docs/share";
 import { quoteToInvoice, finalInvoiceFromQuote } from "@/lib/documents";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { db } from "@/lib/db/client";
 import { fdate } from "@/components/list-tools";
 
 export default function QuotePage({ params }: { params: Promise<{ id: string }> }) {
@@ -95,7 +95,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
             const number = await nextNumber(org.id, "O");
             const o = await insertRow("orders", org.id, { number, title: L.lines[0]?.name ?? `Offerte ${doc.number}`, customer_id: doc.customer_id, quote_id: doc.id, status: doc.deposit_pct > 0 ? "awaiting_payment" : "ready_to_print", total_incl: doc.total_incl });
             if (!o) return;
-            await supabaseBrowser().from("order_items").insert(L.lines.map((l) => ({ org_id: org.id, order_id: o.id, product_id: l.product_id, name: l.name, quantity: l.quantity, unit_price: l.unit_price, vat_rate: l.vat_rate, personalization: l.description })));
+            await db().from("order_items").insert(L.lines.map((l) => ({ org_id: org.id, order_id: o.id, product_id: l.product_id, name: l.name, quantity: l.quantity, unit_price: l.unit_price, vat_rate: l.vat_rate, personalization: l.description })));
             await updateRow("quotes", doc.id, { status: "converted_order", order_id: o.id });
             router.push(`/bestellingen/${o.id}`);
           })}>Omzetten naar bestelling</Button>
@@ -114,7 +114,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
             const { id: _i, number: _n, public_token: _t, status: _s, created_at: _c, updated_at: _u, accepted_at: _a, accepted_name: _an, rejected_at: _r, viewed_at: _v, sent_at: _st, order_id: _o, invoice_id: _iv, ...rest } = doc;
             const copy = await insertRow("quotes", org.id, { ...rest, number, issue_date: new Date().toISOString().slice(0, 10) });
             if (!copy) return;
-            await supabaseBrowser().from("quote_lines").insert(L.lines.map(({ id: _x, created_at: _y, updated_at: _z, quote_id: _q, ...l }) => ({ ...l, quote_id: copy.id })));
+            await db().from("quote_lines").insert(L.lines.map(({ id: _x, created_at: _y, updated_at: _z, quote_id: _q, ...l }) => ({ ...l, quote_id: copy.id })));
             router.push(`/offertes/${copy.id}`);
           })}>Dupliceren</Button>
           {doc.status === "draft" && <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={async () => { if (confirm("Deze conceptofferte verwijderen?") && (await deleteRow("quotes", doc.id))) router.push("/offertes"); }}>Verwijderen</Button>}

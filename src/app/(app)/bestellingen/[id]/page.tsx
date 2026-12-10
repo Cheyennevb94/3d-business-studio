@@ -11,7 +11,7 @@ import { Badge, Button, Card, Field, Input, Modal, PageHeader, SaveIndicator, Se
 import { CustomerPicker, ProductPicker } from "@/components/docs/pickers";
 import { formatEUR, formatNum } from "@/lib/core/money";
 import { dueDateFor } from "@/lib/documents";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { db, api } from "@/lib/db/client";
 import { JobModal } from "@/components/job-modal";
 
 const JOB_STATUS: Record<string, { label: string; tone: string }> = { planned: { label: "Gepland", tone: "blue" }, printing: { label: "Aan het printen", tone: "violet" }, done: { label: "Klaar", tone: "green" }, failed: { label: "Mislukt", tone: "red" }, cancelled: { label: "Geannuleerd", tone: "gray" } };
@@ -32,7 +32,8 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
 
   async function setJobStatus(j: Row, status: string) {
     if (status === "done" && !j.filament_usage?.length) toast.info("Geen filamentrol gekoppeld: voorraad wordt niet bijgewerkt.");
-    await updateRow("print_jobs", j.id, { status });
+    const { error } = await db().rpc("set_print_job_status", { p_id: j.id, p_status: status });
+    if (error) return toast.error(error.message);
     if (status === "printing") { await updateRow("printers", j.printer_id, { status: "printing" }); if (["ready_to_print", "awaiting_payment"].includes(o!.status)) update({ status: "printing" }); }
     if (status === "done" || status === "failed") await updateRow("printers", j.printer_id, { status: "available" });
     jobs.reload(); spools.reload();
@@ -45,7 +46,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
       <PageHeader title={<span className="flex items-center gap-2">{o.number}<Badge tone={ORDER_STATUS.find((s) => s.value === o.status)?.tone}>{ORDER_STATUS.find((s) => s.value === o.status)?.label}</Badge>{o.source === "etsy" && <Badge tone="amber">Etsy</Badge>}</span>} subtitle={<SaveIndicator state={state} />} actions={<>
         {o.invoice_id ? <Link href={`/facturen/${o.invoice_id}`}><Button icon={<Receipt className="size-4" />}>Factuur bekijken</Button></Link> : (
           <Button variant="primary" icon={<Receipt className="size-4" />} onClick={async () => {
-            const sb = supabaseBrowser();
+            const sb = db();
             let snap = null;
             if (o.customer_id) { const { data: c } = await sb.from("customers").select("*").eq("id", o.customer_id).single(); if (c) snap = customerSnapshot(c); }
             const inv = await insertRow("invoices", org.id, { customer_id: o.customer_id, customer_snapshot: snap, order_id: o.id, price_mode: "excl", due_date: dueDateFor(org), payable: 0, template: org.invoice_template, quote_id: o.quote_id });
@@ -107,7 +108,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
               {o.status !== "shipped" && o.tracking_number && <Button icon={<CheckCircle2 className="size-4" />} onClick={() => update({ status: "shipped", shipped_at: new Date().toISOString() })}>Markeer als verzonden</Button>}
               {o.source === "etsy" && o.etsy_receipt_id && o.tracking_number && o.carrier && <Button onClick={async () => {
                 if (!confirm("Trackingcode naar Etsy sturen? De koper krijgt dan een verzendmelding van Etsy.")) return;
-                const res = await fetch("/api/etsy/tracking", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId: org.id, orderId: o.id }) });
+                const res = await api("/api/etsy/tracking", { orgId: org.id, orderId: o.id });
                 const j = await res.json(); if (!res.ok) return toast.error(j.error);
                 toast.ok("Tracking doorgegeven aan Etsy."); reload();
               }}>Tracking naar Etsy sturen</Button>}

@@ -1,10 +1,8 @@
-import { supabaseServer } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/db/server";
 
 /** Controle of een ontvanger op het Peppol-netwerk staat, via de openbare Peppol Directory (directory.peppol.eu). */
 export async function GET(req: Request) {
-  const sb = await supabaseServer();
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user) return Response.json({ found: false, error: "Niet aangemeld" }, { status: 401 });
+  try { await requireUser(req); } catch { return Response.json({ found: false, error: "Niet aangemeld" }, { status: 401 }); }
   const id = (new URL(req.url).searchParams.get("id") ?? "").trim();
   if (!/^\d{4}:[\w.\-]+$/.test(id)) return Response.json({ found: false, error: "Peppol-ID moet de vorm schema:waarde hebben, bv. 0208:0123456789" });
   try {

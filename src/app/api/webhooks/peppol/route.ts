@@ -1,4 +1,4 @@
-import { supabaseAnon } from "@/lib/supabase/anon";
+import { webhookIntegration, webhookPeppolInbound, webhookPeppolStatus } from "@/lib/db/ops";
 import { parseUbl } from "@/lib/core/ubl";
 
 /**
@@ -12,8 +12,8 @@ export async function POST(req: Request) {
   const url = new URL(req.url);
   const org = url.searchParams.get("org") ?? "";
   const token = url.searchParams.get("token") ?? "";
-  const sb = supabaseAnon();
   try {
+    if (!(await webhookIntegration(org, "peppol", token).catch(() => null))) return new Response("unauthorized", { status: 401 });
     const ct = req.headers.get("content-type") ?? "";
     let body: { type?: string; messageId?: string; status?: string; detail?: string; sender?: string; xml?: string };
     if (ct.includes("xml")) body = { type: "inbound", xml: await req.text(), messageId: req.headers.get("x-message-id") ?? undefined, sender: req.headers.get("x-peppol-sender") ?? undefined };
@@ -22,16 +22,11 @@ export async function POST(req: Request) {
       if (!body.xml || body.xml.length > 5_000_000) return new Response("bad xml", { status: 400 });
       const parsed = parseUbl(body.xml);
       const messageId = body.messageId || `in-${Date.now()}`;
-      const { error } = await sb.rpc("webhook_peppol_inbound", {
-        p_org: org, p_token: token, p_message_id: messageId, p_sender: body.sender ?? "", p_xml_path: null,
-        p_parsed: { ...parsed, xml: body.xml.length < 900_000 ? body.xml : undefined },
-      });
-      if (error) return new Response("unauthorized", { status: 401 });
+      await webhookPeppolInbound(org, messageId, body.sender ?? "", JSON.parse(JSON.stringify({ ...parsed, xml: body.xml.length < 900_000 ? body.xml : undefined })));
       return Response.json({ ok: true });
     }
     if (!body.messageId || !body.status) return new Response("bad request", { status: 400 });
-    const { error } = await sb.rpc("webhook_peppol_status", { p_org: org, p_token: token, p_message_id: body.messageId, p_status: String(body.status).slice(0, 40), p_detail: body.detail ?? "" });
-    if (error) return new Response("unauthorized", { status: 401 });
+    await webhookPeppolStatus(org, body.messageId, String(body.status).slice(0, 40), body.detail ?? "");
     return Response.json({ ok: true });
   } catch {
     return new Response("error", { status: 400 });

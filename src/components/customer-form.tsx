@@ -7,6 +7,7 @@ import { insertRow, nextNumber } from "@/lib/data";
 import { COUNTRIES, type Row } from "@/lib/types";
 import { Button, Checkbox, Field, Input, Notice, Select, Textarea, Tabs, toast } from "@/components/ui";
 import { isValidBelgianEnterpriseNumber, normalizeVatNumber } from "@/lib/core/vat";
+import { api } from "@/lib/db/client";
 
 export function CountrySelect(p: { value: string; onChange: (v: string) => void }) {
   return (
@@ -17,11 +18,11 @@ export function CountrySelect(p: { value: string; onChange: (v: string) => void 
 }
 
 export async function checkVies(vat: string) {
-  const res = await fetch(`/api/vies?vat=${encodeURIComponent(vat)}`);
+  const res = await api(`/api/vies?vat=${encodeURIComponent(vat)}`, undefined, "GET");
   return (await res.json()) as { status: "valid" | "invalid" | "unavailable"; name?: string; address?: string; error?: string };
 }
 export async function checkPeppol(id: string) {
-  const res = await fetch(`/api/peppol/lookup?id=${encodeURIComponent(id)}`);
+  const res = await api(`/api/peppol/lookup?id=${encodeURIComponent(id)}`, undefined, "GET");
   return (await res.json()) as { found: boolean; name?: string | null; error?: string };
 }
 

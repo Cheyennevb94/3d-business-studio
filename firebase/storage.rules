@@ -1,0 +1,14 @@
+rules_version = '2';
+// Bestanden staan per organisatie in /<org_id>/...; enkel leden mogen lezen, enkel schrijvers mogen schrijven.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function memberPath(org) { return /databases/(default)/documents/memberships/$(org + '_' + request.auth.uid); }
+    function isMember(org) { return request.auth != null && firestore.exists(memberPath(org)); }
+    function canWrite(org) { return isMember(org) && firestore.get(memberPath(org)).data.role in ['owner', 'admin', 'staff']; }
+    match /{org}/{path=**} {
+      allow read: if isMember(org);
+      allow create, update: if canWrite(org) && request.resource.size < 25 * 1024 * 1024;
+      allow delete: if canWrite(org);
+    }
+  }
+}

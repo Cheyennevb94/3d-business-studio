@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { FileSpreadsheet, FileArchive, FileText, Download } from "lucide-react";
 import { useApp } from "@/lib/app-context";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { db } from "@/lib/db/client";
 import { Button, Card, Field, Input, Notice, PageHeader, toast } from "@/components/ui";
 import { DOC_TYPES, EXPENSE_CATEGORIES, INVOICE_STATUS, PAYMENT_METHODS, customerName } from "@/lib/types";
 import { periodFor, toCsv, vatReturn, inPeriod } from "@/lib/reports";
@@ -17,19 +17,27 @@ export default function ExportPage() {
   const [from, setFrom] = useState(q.from);
   const [to, setTo] = useState(q.to);
   const [busy, setBusy] = useState<string | null>(null);
-  const sb = supabaseBrowser();
+  const sb = db();
   const tag = `${from}_${to}`;
 
   const load = async () => {
     const [inv, lines, exp, pay] = await Promise.all([
       sb.from("invoices").select("*").eq("org_id", org!.id).gte("issue_date", from).lte("issue_date", to).neq("status", "draft").order("issue_date"),
-      sb.from("invoice_lines").select("*, invoices!inner(org_id,issue_date,status,number,doc_type)").eq("invoices.org_id", org!.id).gte("invoices.issue_date", from).lte("invoices.issue_date", to).neq("invoices.status", "draft"),
+      sb.from("invoice_lines").select("*").eq("org_id", org!.id),
       sb.from("expenses").select("*").eq("org_id", org!.id).gte("date", from).lte("date", to).order("date"),
-      sb.from("payments").select("*, invoices(number)").eq("org_id", org!.id).gte("date", from).lte("date", to).order("date"),
+      sb.from("payments").select("*").eq("org_id", org!.id).gte("date", from).lte("date", to).order("date"),
     ]);
     const err = inv.error ?? lines.error ?? exp.error ?? pay.error;
     if (err) throw new Error(err.message);
-    return { inv: inv.data ?? [], lines: lines.data ?? [], exp: exp.data ?? [], pay: pay.data ?? [] };
+    const byId = new Map((inv.data ?? []).map((i: any) => [i.id, i]));
+    const { data: allInv } = await sb.from("invoices").select("id,number").eq("org_id", org!.id);
+    const numById = new Map((allInv ?? []).map((i: any) => [i.id, i.number]));
+    return {
+      inv: inv.data ?? [],
+      lines: (lines.data ?? []).filter((l: any) => byId.has(l.invoice_id)).map((l: any) => ({ ...l, invoices: byId.get(l.invoice_id) })),
+      exp: exp.data ?? [],
+      pay: (pay.data ?? []).map((p: any) => ({ ...p, invoices: { number: numById.get(p.invoice_id) ?? null } })),
+    };
   };
   const sheets = (d: Awaited<ReturnType<typeof load>>) => ({
     Verkoopfacturen: [["Type", "Nummer", "Datum", "Vervaldatum", "Klant", "Btw-nr. klant", "Land", "Excl. btw", "Btw", "Incl. btw", "Te betalen", "Betaald", "Status", "Bron", "Door Etsy geïnde btw", "Gestructureerde mededeling"],

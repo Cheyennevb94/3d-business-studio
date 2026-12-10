@@ -13,7 +13,7 @@ import { renderDocPdf, downloadBlob, blobToBase64 } from "@/lib/pdf/render";
 import { shareOrMail, printBlob } from "@/components/docs/share";
 import { creditNoteFor, ublFromInvoice } from "@/lib/documents";
 import { buildUbl, validateDoc } from "@/lib/core/ubl";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { db, api } from "@/lib/db/client";
 import { fdate, today } from "@/components/list-tools";
 import { formatEUR, D } from "@/lib/core/money";
 
@@ -24,7 +24,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
   const org = useOrg();
   const { canWrite } = useApp();
   const router = useRouter();
-  const sb = supabaseBrowser();
+  const sb = db();
   const { row: doc, setRow, loading, reload } = useRecord("invoices", id);
   const L = useLines("invoice_lines", "invoice_id", id, org.id);
   const isDraft = doc?.status === "draft";
@@ -133,7 +133,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
               <tbody>
                 {payments.rows.map((p) => (
                   <tr key={p.id}><Td>{fdate(p.date)}</Td><Td>{PAYMENT_METHODS[p.method]}</Td><Td>{p.confirmed_by === "provider" ? <Badge tone="green">{p.provider}</Badge> : <Badge>Handmatig</Badge>}</Td><Td className="num text-right">{formatEUR(p.amount)}</Td>
-                    <Td>{canWrite && p.confirmed_by === "manual" && <button className="text-muted hover:text-red-500" onClick={async () => { if (confirm("Betaling verwijderen?")) { await deleteRow("payments", p.id); payments.reload(); reload(); } }}><Trash2 className="size-4" /></button>}</Td></tr>
+                    <Td>{canWrite && p.confirmed_by === "manual" && <button className="text-muted hover:text-red-500" onClick={async () => { if (confirm("Betaling verwijderen?")) { const { error } = await db().rpc("delete_payment", { p_id: p.id }); if (error) toast.error(error.message); payments.reload(); reload(); } }}><Trash2 className="size-4" /></button>}</Td></tr>
                 ))}
                 {!payments.rows.length && <tr><Td colSpan={5} className="text-center text-muted">Nog geen betalingen.</Td></tr>}
               </tbody>
@@ -168,7 +168,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
                   const issues = validateDoc(ublDoc());
                   if (issues.some((i) => i.level === "error")) { setUblIssues(issues); throw new Error("Los eerst de validatiefouten op."); }
                   const xml = buildUbl(ublDoc(await blobToBase64(await pdf())));
-                  const res = await fetch("/api/peppol/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId: org.id, invoiceId: doc.id, xml, receiver: ublDoc().customer }) });
+                  const res = await api("/api/peppol/send", { orgId: org.id, invoiceId: doc.id, xml, receiver: ublDoc().customer });
                   const j = await res.json();
                   if (!res.ok) throw new Error(j.error);
                   toast.ok("Verzonden naar je Peppol-provider.");
@@ -182,7 +182,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
               <Button icon={<BellRing className="size-4" />} onClick={() => { setMore(false); setRemOpen(true); }}>Betalingsherinnering voorbereiden</Button>
               {org.payment_methods?.mollie && (
                 <Button icon={<Link2 className="size-4" />} onClick={() => run("mollie", async () => {
-                  const res = await fetch("/api/payments/mollie", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId: org.id, invoiceId: doc.id }) });
+                  const res = await api("/api/payments/mollie", { orgId: org.id, invoiceId: doc.id });
                   const j = await res.json();
                   if (!res.ok) throw new Error(j.error);
                   await navigator.clipboard.writeText(j.checkoutUrl);
@@ -244,8 +244,9 @@ function PaymentModal({ open, onClose, invoice, outstanding, onSaved }: { open: 
   return (
     <Modal open={open} onClose={onClose} title="Betaling registreren" footer={<><Button onClick={onClose}>Annuleren</Button><Button variant="primary" onClick={async () => {
       if (D(v.amount).lte(0)) return toast.error("Bedrag moet groter zijn dan 0.");
-      const p = await insertRow("payments", org.id, { invoice_id: invoice.id, amount: v.amount, date: v.date, method: v.method, reference: v.reference, confirmed_by: "manual" });
-      if (p) { toast.ok("Betaling geregistreerd."); onClose(); onSaved(); }
+      const { error } = await db().rpc("record_payment", { p_org: org.id, payment: { invoice_id: invoice.id, amount: v.amount, date: v.date, method: v.method, reference: v.reference } });
+      if (error) toast.error(error.message);
+      else { toast.ok("Betaling geregistreerd."); onClose(); onSaved(); }
     }}>Opslaan</Button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Bedrag" hint={`Openstaand: ${formatEUR(outstanding)}. Een lager bedrag wordt een deelbetaling.`}><Input type="number" step="0.01" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} /></Field>

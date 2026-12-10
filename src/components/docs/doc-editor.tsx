@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2, Package, AlertTriangle, CheckCircle2, Info } from "lucide-react";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { db } from "@/lib/db/client";
 import { useOrg } from "@/lib/app-context";
 import { customerSnapshot, type Row } from "@/lib/types";
 import { Button, Card, Checkbox, Field, Input, Select, Textarea, cn, toast } from "@/components/ui";
@@ -12,7 +12,7 @@ import { docInput, decide, euDistanceSalesYtd } from "@/lib/documents";
 import { formatEUR, D } from "@/lib/core/money";
 
 export function useLines(table: string, fk: string, docId: string | undefined, orgId: string) {
-  const sb = supabaseBrowser();
+  const sb = db();
   const [lines, setLines] = useState<Row[]>([]);
   const [loaded, setLoaded] = useState(false);
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});

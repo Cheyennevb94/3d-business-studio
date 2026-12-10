@@ -7,7 +7,8 @@ import { Download, FlaskConical, ShieldCheck, Trash2 } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { useOrgEditor } from "@/lib/use-org-editor";
 import { useList, insertRow, updateRow, deleteRow } from "@/lib/data";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { auth, db, api } from "@/lib/db/client";
+import { updatePassword } from "firebase/auth";
 import { Badge, Button, Card, Checkbox, Field, Input, Notice, PageHeader, SaveIndicator, Select, Table, Td, Th, Tabs, toast } from "@/components/ui";
 import { BrandSection, CalcDefaultsSection, CompanySection, PaymentSection, TextsSection, VatSection } from "@/components/settings-sections";
 import { createDemoOrg } from "@/lib/demo";
@@ -102,8 +103,8 @@ function ChangePassword() {
       <Input type="password" placeholder="Nieuw wachtwoord (min. 10 tekens)" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
       <Button onClick={async () => {
         if (pw.length < 10) return toast.error("Minstens 10 tekens.");
-        const { error } = await supabaseBrowser().auth.updateUser({ password: pw });
-        if (error) toast.error(error.message); else { toast.ok("Wachtwoord gewijzigd."); setPw(""); }
+        try { await updatePassword(auth().currentUser!, pw); toast.ok("Wachtwoord gewijzigd."); setPw(""); }
+        catch (e) { toast.error((e as { code?: string }).code === "auth/requires-recent-login" ? "Meld je opnieuw aan en probeer het daarna opnieuw." : (e as Error).message); }
       }}>Wijzigen</Button>
     </div>
   );
@@ -122,7 +123,7 @@ function RecurringCard() {
         <Select value={src} onChange={(e) => setSrc(e.target.value)}><option value="">Kies sjabloonfactuur…</option>{invoices.rows.filter((i) => i.doc_type === "invoice").map((i) => <option key={i.id} value={i.id}>{i.number} – {i.customer_snapshot?.name}</option>)}</Select>
         <Button onClick={async () => {
           if (!src || !org) return;
-          const sb = supabaseBrowser();
+          const sb = db();
           const { data: inv } = await sb.from("invoices").select("*").eq("id", src).single();
           const { data: lines } = await sb.from("invoice_lines").select("name,description,quantity,unit_price,discount_type,discount_value,vat_rate,product_id,position").eq("invoice_id", src);
           const next = new Date(); next.setMonth(next.getMonth() + 1);
@@ -167,7 +168,7 @@ function IntegrationsTab() {
             <div className="flex gap-2"><Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={mollie?.status === "connected" ? "•••••• (opgeslagen)" : "live_…"} />
               <Button loading={busy} onClick={async () => {
                 setBusy(true);
-                const res = await fetch("/api/integrations/mollie", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId: org!.id, apiKey: key }) });
+                const res = await api("/api/integrations/mollie", { orgId: org!.id, apiKey: key });
                 const j = await res.json(); setBusy(false);
                 if (!res.ok) return toast.error(j.error);
                 toast.ok("Mollie verbonden."); setKey(""); reload();
@@ -210,10 +211,10 @@ function PrivacyTab() {
     <div className="space-y-5">
       <Card title="Back-up">
         <div className="space-y-3 text-sm">
-          <p>Download een volledige back-up (JSON) van al je gegevens. Supabase maakt daarnaast dagelijks automatische back-ups van de database.</p>
+          <p>Download een volledige back-up (JSON) van al je gegevens. Bewaar die regelmatig op een veilige plek. In de Firebase-console kun je daarnaast geplande Firestore-back-ups inschakelen (kleine kost per GB).</p>
           <Button icon={<Download className="size-4" />} loading={busy} onClick={async () => {
             setBusy(true);
-            const sb = supabaseBrowser();
+            const sb = db();
             const tables = ["organizations", "customers", "suppliers", "products", "calculations", "printers", "printer_maintenance", "filament_spools", "inventory_items", "purchases", "quotes", "quote_lines", "invoices", "invoice_lines", "invoice_reminders", "recurring_invoices", "payments", "orders", "order_items", "print_jobs", "expenses", "inbound_documents", "etsy_receipts", "etsy_fees", "audit_log"];
             const out: Record<string, unknown> = { exported_at: new Date().toISOString(), app: "3D Business Studio", version: 1 };
             for (const t of tables) {
@@ -224,7 +225,7 @@ function PrivacyTab() {
             downloadBlob(new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }), `backup-${org!.name.replace(/\W+/g, "-")}-${new Date().toISOString().slice(0, 10)}.json`);
             setBusy(false);
           }}>Back-up downloaden</Button>
-          <p className="text-xs text-muted">Herstellen: neem contact op met je ontwikkelaar of gebruik de Supabase-console (point-in-time recovery op betaalde plannen). Een automatische herstelknop is bewust niet voorzien om te vermijden dat definitieve facturen overschreven worden.</p>
+          <p className="text-xs text-muted">Herstellen: neem contact op met je ontwikkelaar of gebruik de Firebase-console (herstel vanuit een geplande Firestore-back-up). Een automatische herstelknop is bewust niet voorzien om te vermijden dat definitieve facturen overschreven worden.</p>
         </div>
       </Card>
       <Card title="AVG / GDPR en bewaartermijnen">

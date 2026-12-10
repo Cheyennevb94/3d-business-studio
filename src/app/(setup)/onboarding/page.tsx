@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, ArrowRight, ArrowLeft, Check } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { useOrgEditor } from "@/lib/use-org-editor";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { db } from "@/lib/db/client";
 import { Button, Card, Field, Input, Notice, SaveIndicator, cn, toast } from "@/components/ui";
 import { BrandSection, CalcDefaultsSection, CompanySection, PaymentSection, VatSection } from "@/components/settings-sections";
 import { useList, updateRow } from "@/lib/data";
@@ -32,7 +32,7 @@ export default function Onboarding() {
             <Field label="Bedrijfsnaam"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
             <Button variant="primary" className="w-full" loading={busy} disabled={!name.trim()} onClick={async () => {
               setBusy(true);
-              const { error } = await supabaseBrowser().rpc("create_organization", { p_name: name.trim(), p_demo: false });
+              const { error } = await db().rpc("create_organization", { p_name: name.trim(), p_demo: false });
               if (error) { toast.error(error.message); setBusy(false); return; }
               window.location.reload();
             }}>Starten</Button>

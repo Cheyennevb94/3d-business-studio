@@ -1,6 +1,5 @@
 import { cookies } from "next/headers";
-import { requireOrgAccess } from "@/lib/supabase/server";
-import { appUrl } from "@/lib/supabase/anon";
+import { serverDb, roleOf, appUrl } from "@/lib/db/server";
 import { encrypt, decrypt } from "@/lib/integrations/crypto";
 import { apiKeyHeader, exchangeCode } from "@/lib/integrations/etsy";
 
@@ -14,9 +13,11 @@ export async function GET(req: Request) {
     jar.delete({ name: "etsy_oauth", path: "/api/etsy" });
     if (url.searchParams.get("error")) return back(`Etsy weigerde: ${url.searchParams.get("error_description") ?? url.searchParams.get("error")}`);
     if (!raw) return back("Sessie verlopen, probeer opnieuw.");
-    const { verifier, state, orgId } = JSON.parse(decrypt(raw));
+    const { verifier, state, orgId, uid, exp } = JSON.parse(decrypt(raw));
+    if (!exp || Date.now() > exp) return back("Sessie verlopen, probeer opnieuw.");
     if (state !== url.searchParams.get("state")) return back("Ongeldige status (state).");
-    const { sb } = await requireOrgAccess(orgId, true);
+    if (!["owner", "admin"].includes((await roleOf(orgId, uid)) ?? "")) return back("Geen beheerdersrechten.");
+    const sb = serverDb(orgId, uid);
     const tokens = await exchangeCode(url.searchParams.get("code") ?? "", verifier, `${base}/api/etsy/callback`);
     const me = await fetch("https://api.etsy.com/v3/application/users/me", { headers: { "x-api-key": apiKeyHeader(), authorization: `Bearer ${tokens.access_token}` } }).then((r) => r.json());
     let shopName: string | null = null;

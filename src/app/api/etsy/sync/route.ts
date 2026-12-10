@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { requireOrgAccess, errorResponse, HttpError } from "@/lib/supabase/server";
+import { requireOrgAccess, errorResponse, HttpError } from "@/lib/db/server";
 import { etsyClient, importReceipt, ledgerToFee, money } from "@/lib/integrations/etsy";
 
 export const maxDuration = 60;
@@ -8,7 +8,7 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   try {
     const { orgId, what = "all" } = await req.json();
-    const { sb } = await requireOrgAccess(orgId);
+    const { sb } = await requireOrgAccess(req, orgId);
     const { data: org } = await sb.from("organizations").select("etsy_settings").eq("id", orgId).single();
     const { integ, call } = await etsyClient(sb, orgId);
     const shopId = integ.config?.shop_id;

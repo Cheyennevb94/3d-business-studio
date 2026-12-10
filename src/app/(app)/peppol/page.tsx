@@ -9,6 +9,7 @@ import { Badge, Button, Card, Field, Input, Modal, Notice, PageHeader, Table, Ta
 import { fdate } from "@/components/list-tools";
 import { checkPeppol } from "@/components/customer-form";
 import { formatEUR } from "@/lib/core/money";
+import { api } from "@/lib/db/client";
 
 export default function PeppolPage() {
   const { org, role } = useApp();
@@ -90,7 +91,7 @@ function Settings({ cfg, orgId, defaultSender, reload }: { cfg: any; orgId: stri
   useEffect(() => { if (c.webhook_token) setHook(`${location.origin}/api/webhooks/peppol?org=${orgId}&token=${c.webhook_token}`); }, [c.webhook_token, orgId]);
   const save = async () => {
     setBusy(true);
-    const res = await fetch("/api/peppol/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId, ...v }) });
+    const res = await api("/api/peppol/settings", { orgId, ...v });
     const j = await res.json(); setBusy(false);
     if (!res.ok) return toast.error(j.error);
     toast.ok("Peppol-instellingen opgeslagen."); setV({ ...v, apiKey: "" }); setHook(`${location.origin}/api/webhooks/peppol?org=${orgId}&token=${j.webhookToken}`); reload();
@@ -109,7 +110,7 @@ function Settings({ cfg, orgId, defaultSender, reload }: { cfg: any; orgId: stri
           <Field label="Jouw Peppol-ID"><Input value={v.senderId} onChange={(e) => setV({ ...v, senderId: e.target.value })} /></Field>
           <Checkbox label="Testomgeving van de provider" checked={v.testMode} onChange={(b) => setV({ ...v, testMode: b })} />
           <div className="flex gap-2"><Button variant="primary" loading={busy} onClick={save}>Opslaan</Button>
-            {cfg?.status === "connected" && <Button onClick={async () => { await fetch("/api/peppol/settings", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId }) }); toast.ok("Ontkoppeld."); reload(); }}>Ontkoppelen</Button>}</div>
+            {cfg?.status === "connected" && <Button onClick={async () => { await api("/api/peppol/settings", { orgId }, "DELETE"); toast.ok("Ontkoppeld."); reload(); }}>Ontkoppelen</Button>}</div>
           {cfg?.last_error && <Notice tone="error" title="Laatste fout">{cfg.last_error}</Notice>}
         </div>
       </Card>

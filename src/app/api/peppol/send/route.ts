@@ -1,4 +1,4 @@
-import { requireOrgAccess, errorResponse, HttpError } from "@/lib/supabase/server";
+import { requireOrgAccess, errorResponse, HttpError } from "@/lib/db/server";
 import { sendUbl } from "@/lib/integrations/peppol";
 import { deriveEndpoint } from "@/lib/core/ubl";
 
@@ -6,7 +6,7 @@ import { deriveEndpoint } from "@/lib/core/ubl";
 export async function POST(req: Request) {
   try {
     const { orgId, invoiceId, xml, receiver } = await req.json();
-    const { sb } = await requireOrgAccess(orgId);
+    const { sb } = await requireOrgAccess(req, orgId);
     const { data: integ } = await sb.from("integrations").select("*").eq("org_id", orgId).eq("provider", "peppol").maybeSingle();
     if (!integ?.secret_enc || integ.status !== "connected") throw new HttpError(400, "Er is nog geen Peppol-provider gekoppeld (Instellingen → Integraties).");
     const { data: inv } = await sb.from("invoices").select("id,status,number").eq("id", invoiceId).eq("org_id", orgId).single();

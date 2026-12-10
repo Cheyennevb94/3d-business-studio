@@ -8,7 +8,7 @@ import { useAutosave, useList, useRecord, insertRow, nextNumber } from "@/lib/da
 import { customerName, customerSnapshot, INVOICE_STATUS, QUOTE_STATUS, ORDER_STATUS, DOC_TYPES, type Row } from "@/lib/types";
 import { Badge, Button, Card, PageHeader, SaveIndicator, Stat, Table, Tabs, Td, Th, toast } from "@/components/ui";
 import { CustomerForm } from "@/components/customer-form";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { db } from "@/lib/db/client";
 import { downloadBlob } from "@/lib/pdf/render";
 import { fdate } from "@/components/list-tools";
 import { formatEUR, D } from "@/lib/core/money";
@@ -62,7 +62,7 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
                 <Button size="sm" icon={<Archive className="size-4" />} onClick={() => update({ archived: !row.archived })}>{row.archived ? "Uit archief halen" : "Archiveren"}</Button>
                 {(role === "owner" || role === "admin") && <Button size="sm" variant="danger" icon={<UserX className="size-4" />} onClick={async () => {
                   if (!confirm("Persoonsgegevens van deze klant definitief wissen? Facturen blijven wettelijk bewaard.")) return;
-                  const { error } = await supabaseBrowser().rpc("anonymize_customer", { p_id: row.id });
+                  const { error } = await db().rpc("anonymize_customer", { p_id: row.id });
                   if (error) toast.error(error.message); else { toast.ok("Klant geanonimiseerd."); router.push("/klanten"); }
                 }}>Anonimiseren</Button>}
               </div>

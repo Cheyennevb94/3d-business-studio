@@ -7,7 +7,8 @@ import {
   ShoppingBag, Settings, Plus, Menu, X, Moon, Sun, Monitor, FlaskConical, LogOut, Search, Loader2,
 } from "lucide-react";
 import { useApp } from "@/lib/app-context";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { auth } from "@/lib/db/client";
+import { signOut } from "firebase/auth";
 import { cn } from "@/components/ui";
 import type { TKey } from "@/lib/i18n";
 import { GlobalSearch } from "./search";
@@ -106,7 +107,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <select value={locale} onChange={(e) => setLocale(e.target.value as "nl" | "en" | "fr")} className="ml-auto rounded-md border border-line bg-panel px-1.5 py-1 text-xs">
           <option value="nl">NL</option><option value="en">EN</option><option value="fr">FR</option>
         </select>
-        <button title={t("logout")} onClick={async () => { await supabaseBrowser().auth.signOut(); router.replace("/login"); }} className="rounded-md p-2 text-muted hover:bg-panel2"><LogOut className="size-4" /></button>
+        <button title={t("logout")} onClick={async () => { await signOut(auth()); router.replace("/login"); }} className="rounded-md p-2 text-muted hover:bg-panel2"><LogOut className="size-4" /></button>
       </div>
       <div className="truncate px-1 text-[11px] text-muted">{user?.email}</div>
     </div>

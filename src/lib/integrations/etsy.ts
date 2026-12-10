@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createHash, randomBytes } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ServerDb } from "@/lib/db/server";
+import { nextNumber } from "@/lib/db/ops";
 import { encrypt, decrypt } from "@/lib/integrations/crypto";
 
 /**
@@ -34,7 +35,7 @@ export function exchangeCode(code: string, verifier: string, redirectUri: string
 }
 
 /** Client voor één organisatie; vernieuwt het access token automatisch en bewaart het versleuteld. */
-export async function etsyClient(sb: SupabaseClient, orgId: string) {
+export async function etsyClient(sb: ServerDb, orgId: string) {
   const { data: integ } = await sb.from("integrations").select("*").eq("org_id", orgId).eq("provider", "etsy").maybeSingle();
   if (!integ?.secret_enc || integ.status !== "connected") throw new Error("Etsy is niet gekoppeld.");
   let tokens: Tokens = JSON.parse(decrypt(integ.secret_enc));
@@ -60,7 +61,7 @@ export const money = (m: any): number => (m && m.divisor ? Number(m.amount) / Nu
 const EU = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"];
 
 /** Zet een Etsy-receipt om naar bestelling + klant (+ optioneel conceptfactuur). Idempotent via etsy_receipts/orders unieke sleutels. */
-export async function importReceipt(sb: SupabaseClient, orgId: string, r: any, opts: { createInvoiceDraft: boolean; via: "api" | "csv" }) {
+export async function importReceipt(sb: ServerDb, orgId: string, r: any, opts: { createInvoiceDraft: boolean; via: "api" | "csv" }) {
   const receiptId = String(r.receipt_id);
   const { data: existingOrder } = await sb.from("orders").select("id,status,invoice_id").eq("org_id", orgId).eq("etsy_receipt_id", receiptId).maybeSingle();
   const country = (r.country_iso ?? "BE").toUpperCase();
@@ -84,7 +85,7 @@ export async function importReceipt(sb: SupabaseClient, orgId: string, r: any, o
   }
   if (!customerId) {
     const [first, ...rest] = String(r.name ?? "Etsy-klant").split(" ");
-    const { data: num } = await sb.rpc("next_number", { p_org: orgId, p_series: "K" });
+    const num = await nextNumber(orgId, "K");
     const { data: c, error } = await sb.from("customers").insert({
       org_id: orgId, customer_number: num, type: "private", first_name: first, last_name: rest.join(" ") || null, email: r.buyer_email ?? null,
       billing_street: [r.first_line, r.second_line].filter(Boolean).join(", ") || null, billing_postal_code: r.zip ?? null, billing_city: r.city ?? null, billing_country: country,
@@ -93,7 +94,7 @@ export async function importReceipt(sb: SupabaseClient, orgId: string, r: any, o
     if (error) throw new Error(error.message);
     customerId = c.id;
   }
-  const { data: onum } = await sb.rpc("next_number", { p_org: orgId, p_series: "O" });
+  const onum = await nextNumber(orgId, "O");
   const tx: any[] = r.transactions ?? [];
   const status = String(r.status ?? "").toLowerCase();
   const { data: order, error: oerr } = await sb.from("orders").insert({
