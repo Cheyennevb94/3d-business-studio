@@ -112,17 +112,17 @@ export function determineVat(ctx: VatContext): VatDecision {
           warnings.push("Bewaar het vervoersbewijs (bv. verzendbewijs/track-and-trace) als bewijs van de intracommunautaire levering, en vermeld deze levering in je IC-listing.");
           return { ...base, category: "K", defaultRate: 0, forceZero: true, legalMention: LEGAL_MENTIONS.icl, scenario: "icl" };
         }
-        reasons.push("Zakelijke klant in de EU, maar het btw-nummer is niet (geldig) gecontroleerd via VIES.");
-        warnings.push("Zonder geldig btw-nummer mag je de vrijstelling voor intracommunautaire levering niet toepassen. Voorlopig wordt Belgische btw aangerekend. Controleer het btw-nummer via VIES.");
-        return { ...base, category: "S", legalMention: null, needsConfirmation: true, scenario: "eu_b2c_be_vat" };
+        reasons.push(hasVat ? "Zakelijke klant in de EU: btw-nummer nog niet gecontroleerd via VIES, dus Belgische btw." : "Zakelijke klant in de EU zonder btw-nummer: Belgische btw, net als bij een particulier.");
+        if (hasVat) warnings.push("Wil je 0% btw (intracommunautaire levering)? Controleer dan het btw-nummer van de klant via VIES. Zonder controle wordt gewoon Belgische btw aangerekend.");
+        return { ...base, category: "S", legalMention: null, scenario: "eu_b2c_be_vat" };
       }
       // diensten B2B EU
       if (hasVat && ctx.customerVatValidated === true) {
         reasons.push("Dienst aan een btw-plichtige in een andere EU-lidstaat: btw verlegd naar de klant.");
         return { ...base, category: "AE", defaultRate: 0, forceZero: true, legalMention: LEGAL_MENTIONS.reverse_eu_services, scenario: "eu_b2b_services" };
       }
-      warnings.push("Btw-nummer van de zakelijke klant niet bevestigd via VIES. Bevestig handmatig voor je de btw verlegt.");
-      return { ...base, category: "S", legalMention: null, needsConfirmation: true, scenario: "eu_b2c_be_vat" };
+      if (hasVat) warnings.push("Wil je de btw verleggen naar de klant? Controleer dan eerst het btw-nummer via VIES. Zonder controle wordt gewoon Belgische btw aangerekend.");
+      return { ...base, category: "S", legalMention: null, scenario: "eu_b2c_be_vat" };
     }
 
     // B2C binnen EU
@@ -146,7 +146,7 @@ export function determineVat(ctx: VatContext): VatDecision {
       return { ...base, category: "S", legalMention: null, scenario: "eu_b2c_be_vat" };
     }
     reasons.push("Dienst aan een EU-particulier: in de regel Belgische btw (algemene regel, art. 21bis). Controleer bij specifieke diensten.");
-    return { ...base, category: "S", legalMention: null, needsConfirmation: true, scenario: "eu_b2c_be_vat" };
+    return { ...base, category: "S", legalMention: null, scenario: "eu_b2c_be_vat" };
   }
 
   // Buiten de EU
@@ -158,7 +158,7 @@ export function determineVat(ctx: VatContext): VatDecision {
     }
     reasons.push("Klant buiten de EU, maar uitvoer is nog niet bevestigd. Voorlopig met Belgische btw.");
     warnings.push("Vink 'goederen verlaten de EU (uitvoerbewijs aanwezig)' aan om de uitvoervrijstelling toe te passen.");
-    return { ...base, category: "S", legalMention: null, needsConfirmation: true, scenario: "export_unconfirmed" };
+    return { ...base, category: "S", legalMention: null, scenario: "export_unconfirmed" };
   }
   if (ctx.customerType === "business") {
     reasons.push("Dienst aan een ondernemer buiten de EU: niet belastbaar in België (art. 21, §2).");

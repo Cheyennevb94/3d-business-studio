@@ -92,7 +92,7 @@ describe("determineVat", () => {
     expect(ok.legalMention).toContain("39bis");
     const nok = determineVat({ ...base, customerType: "business", customerCountry: "NL", customerVatNumber: "NL123456789B01", customerVatValidated: null });
     expect(nok.category).toBe("S");
-    expect(nok.needsConfirmation).toBe(true);
+    expect(nok.needsConfirmation).toBe(false); // Belgische btw is altijd veilig: geen extra bevestiging
   });
   it("EU-particulier onder OSS-drempel: Belgische btw", () => {
     const d = determineVat({ ...base, customerType: "private", customerCountry: "DE", euDistanceSalesYtd: 4000 });
