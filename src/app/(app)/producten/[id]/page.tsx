@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Calculator, Trash2, Upload, X, FileBox, Loader2 } from "lucide-react";
 import { useOrg } from "@/lib/app-context";
-import { useAutosave, useRecord, uploadFile, deleteRow, useSignedUrl, signedUrl } from "@/lib/data";
+import { useAutosave, useRecord, uploadFile, uploadImage, deleteRow, useSignedUrl, signedUrl } from "@/lib/data";
+import { toast } from "@/components/ui";
 import { MATERIALS, type Row } from "@/lib/types";
 import { Button, Card, Checkbox, Field, Input, PageHeader, SaveIndicator, Select, Textarea } from "@/components/ui";
 import { formatEUR, D } from "@/lib/core/money";
@@ -51,7 +52,15 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
                 <span className="flex flex-col items-center gap-1"><Upload className="size-5" />Foto</span>
                 <input type="file" accept="image/*" multiple className="hidden" onChange={async (e) => {
                   const paths: string[] = [];
-                  for (const f of Array.from(e.target.files ?? [])) { const x = await uploadFile(org.id, `products/${p.id}`, f); if (x) paths.push(x); }
+                  const files = Array.from(e.target.files ?? []); e.target.value = "";
+                  const inline = (p.images ?? []).filter((x: string) => x.startsWith("data:")).length;
+                  for (const f of files) {
+                    const x = await uploadImage(org.id, `products/${p.id}`, f);
+                    if (!x) continue;
+                    if (x.startsWith("data:") && inline + paths.filter((y) => y.startsWith("data:")).length >= 5) { toast.error("Maximaal 5 foto's zolang de bestandsopslag niet actief is."); break; }
+                    paths.push(x);
+                  }
+                  if (paths.length) toast.ok(paths.length === 1 ? "Foto toegevoegd." : `${paths.length} foto's toegevoegd.`);
                   update({ images: [...(p.images ?? []), ...paths] });
                 }} />
               </label>

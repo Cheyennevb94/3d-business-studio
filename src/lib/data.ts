@@ -173,3 +173,37 @@ export async function logoToDataUrl(file: File, max = 512): Promise<string> {
   if (out.length > 700_000) throw new Error("Dit logo is te groot. Gebruik een kleiner bestand.");
   return out;
 }
+
+/**
+ * Upload een foto. Lukt de bestandsopslag (nog) niet, dan wordt de foto verkleind (max. 900 px, JPEG)
+ * en als data-URL bewaard, zodat foto's ook zonder Firebase Storage werken.
+ */
+let storageDown = false;
+export async function uploadImage(orgId: string, folder: string, file: File): Promise<string | null> {
+  if (!storageDown) try {
+    const fname = (file.name || "foto").replace(/[^\w.\-]+/g, "_");
+    const path = `${orgId}/${folder}/${Date.now()}-${fname}`;
+    const up = db().storage.from("org-files").upload(path, file, { upsert: false, contentType: file.type || undefined });
+    const r = await Promise.race([up, new Promise<{ error: Error }>((ok) => setTimeout(() => ok({ error: new Error("timeout") }), 10_000))]);
+    if (!r.error) return path;
+    storageDown = true;
+  } catch { storageDown = true; }
+  try { return await imageToDataUrl(file, 900, true); }
+  catch (err) { toast.error((err as Error).message); return null; }
+}
+
+export async function imageToDataUrl(file: File, max = 900, jpeg = true): Promise<string> {
+  const src = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
+  const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Deze foto kan niet gelezen worden (gebruik JPG of PNG).")); i.src = src; });
+  const w0 = img.naturalWidth || max, h0 = img.naturalHeight || max;
+  const k = Math.min(1, max / Math.max(w0, h0));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
+  const g = c.getContext("2d")!;
+  if (jpeg) { g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height); }
+  g.drawImage(img, 0, 0, c.width, c.height);
+  let out = c.toDataURL(jpeg ? "image/jpeg" : "image/png", 0.8);
+  if (out.length > 250_000) out = c.toDataURL("image/jpeg", 0.6);
+  if (out.length > 400_000) throw new Error("Deze foto is te groot.");
+  return out;
+}
