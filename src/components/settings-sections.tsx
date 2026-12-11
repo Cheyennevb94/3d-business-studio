@@ -33,7 +33,7 @@ export function CompanySection({ org, update }: { org: Org; update: Up }) {
             const r = await checkVies(n.full);
             setBusy(false);
             if (r.status === "valid") { toast.ok(`Geldig: ${r.name ?? ""}`); update({ vat_number: n.full, ...(n.country === "BE" && !org.enterprise_number ? { enterprise_number: n.number } : {}) }); }
-            else toast.error(r.status === "invalid" ? "Niet geldig volgens VIES." : "VIES niet bereikbaar.");
+            else toast.error(r.status === "invalid" ? "Niet geldig volgens VIES." : (r.error ?? "VIES niet bereikbaar."));
           }}>VIES</Button>
         </div>
       </Field>

@@ -57,6 +57,30 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
   const pdf = (d = fullDoc, reminderText?: string) => renderDocPdf({ kind: reminderText ? "reminder" : (doc.doc_type as any), doc: d, lines: L.lines, org, creditedNumber: credited?.number, reminderText });
   const ublDoc = (pdfB64?: string | null) => ({ ...ublFromInvoice({ ...doc, credited_number: credited?.number, credited_date: credited?.issue_date }, L.lines, org, pdfB64) });
 
+  /** Archiefkopie (PDF + UBL) in de opslag bewaren. Kan later opnieuw als het eerst mislukte. */
+  async function archive(fin: Row) {
+    try {
+      const blob = await renderDocPdf({ kind: fin.doc_type, doc: { ...fin, terms: fin.terms || org.terms_conditions }, lines: L.lines, org, creditedNumber: credited?.number });
+      const pdfPath = fin.pdf_path ?? await uploadFile(org.id, `documents/${fin.number}`, blob, `${fin.number}.pdf`);
+      let ublPath: string | null = fin.ubl_path ?? null;
+      if (!ublPath && LEGAL_TYPES.includes(fin.doc_type)) {
+        const xml = buildUbl(ublFromInvoice({ ...fin, credited_number: credited?.number, credited_date: credited?.issue_date }, L.lines, org, await blobToBase64(blob)));
+        ublPath = await uploadFile(org.id, `documents/${fin.number}`, new Blob([xml], { type: "application/xml" }), `${fin.number}.xml`);
+      }
+      const patch: Record<string, string> = {};
+      if (!fin.pdf_path && pdfPath) patch.pdf_path = pdfPath;
+      if (!fin.ubl_path && ublPath) patch.ubl_path = ublPath;
+      if (Object.keys(patch).length) await updateRow("invoices", fin.id, patch);
+      return true;
+    } catch (e) {
+      const msg = (e as Error).message ?? "";
+      toast.error(/storage\/(unknown|bucket-not-found|project-not-found)|bucket/i.test(msg)
+        ? "Archiefkopie kon niet bewaard worden: de bestandsopslag is nog niet actief. De factuur zelf is wel definitief; archiveer later opnieuw."
+        : "Archiefkopie maken mislukt: " + msg);
+      return false;
+    }
+  }
+
   async function finalize() {
     if (!doc!.customer_id) return toast.error("Kies eerst een klant.");
     if (!L.lines.length) return toast.error("Voeg minstens één lijn toe.");
@@ -65,17 +89,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
     const { data, error } = await sb.rpc("finalize_invoice", { p_id: doc!.id });
     if (error) return toast.error(error.message);
     const fin = data as Row;
-    // archiefkopie (PDF + UBL) bewaren
-    try {
-      const blob = await renderDocPdf({ kind: fin.doc_type, doc: { ...fin, terms: fin.terms || org.terms_conditions }, lines: L.lines, org, creditedNumber: credited?.number });
-      const pdfPath = await uploadFile(org.id, `documents/${fin.number}`, blob, `${fin.number}.pdf`);
-      let ublPath: string | null = null;
-      if (LEGAL_TYPES.includes(fin.doc_type)) {
-        const xml = buildUbl(ublFromInvoice({ ...fin, credited_number: credited?.number, credited_date: credited?.issue_date }, L.lines, org, await blobToBase64(blob)));
-        ublPath = await uploadFile(org.id, `documents/${fin.number}`, new Blob([xml], { type: "application/xml" }), `${fin.number}.xml`);
-      }
-      await updateRow("invoices", fin.id, { pdf_path: pdfPath, ubl_path: ublPath });
-    } catch (e) { toast.error("Archiefkopie maken mislukt: " + (e as Error).message); }
+    await archive(fin);
     toast.ok(`${title} ${fin.number} is definitief.`);
     reload();
   }
@@ -112,6 +126,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
       </div>
 
       {!isDraft && LEGAL_TYPES.includes(doc.doc_type) && <div className="mb-4"><Notice>Dit document is definitief en kan wettelijk niet meer gewijzigd of verwijderd worden. Corrigeer via een creditnota (Meer → Creditnota maken). Alle acties worden in het auditlog bewaard.</Notice></div>}
+      {!isDraft && LEGAL_TYPES.includes(doc.doc_type) && (!doc.pdf_path || !doc.ubl_path) && canWrite && <div className="mb-4"><Notice tone="warn"><div className="flex flex-wrap items-center justify-between gap-2"><span>De archiefkopie (PDF en UBL) van dit document is nog niet bewaard.</span><Button loading={busy === "archive"} onClick={() => run("archive", async () => { if (await archive(doc)) { toast.ok("Archiefkopie bewaard."); reload(); } })}>Nu archiveren</Button></div></Notice></div>}
       {doc.doc_type === "proforma" && <div className="mb-4"><Notice tone="warn">Een pro-formafactuur is geen fiscale factuur en telt niet mee in je omzet of btw.</Notice></div>}
       {doc.doc_type === "credit_note" && credited && <div className="mb-4"><Notice>Creditnota voor factuur <Link className="underline" href={`/facturen/${credited.id}`}>{credited.number}</Link>. Bedragen worden als positieve creditbedragen getoond.</Notice></div>}
 
@@ -202,7 +217,8 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
               router.push(`/facturen/${lb.id}`);
             })}>Leveringsbon maken</Button>
           )}
-          {doc.doc_type === "proforma" && !isDraft && canWrite && (
+          {!isDraft && LEGAL_TYPES.includes(doc.doc_type) && (!doc.pdf_path || !doc.ubl_path) && canWrite && <div className="mb-4"><Notice tone="warn"><div className="flex flex-wrap items-center justify-between gap-2"><span>De archiefkopie (PDF en UBL) van dit document is nog niet bewaard.</span><Button loading={busy === "archive"} onClick={() => run("archive", async () => { if (await archive(doc)) { toast.ok("Archiefkopie bewaard."); reload(); } })}>Nu archiveren</Button></div></Notice></div>}
+      {doc.doc_type === "proforma" && !isDraft && canWrite && (
             <Button icon={<FileCode2 className="size-4" />} onClick={() => run("conv", async () => {
               const inv = await insertRow("invoices", org.id, { doc_type: "invoice", customer_id: doc.customer_id, customer_snapshot: doc.customer_snapshot, price_mode: doc.price_mode, vat_category: doc.vat_category, vat_decision: doc.vat_decision, legal_mention: doc.legal_mention, doc_discount_type: doc.doc_discount_type, doc_discount_value: doc.doc_discount_value, shipping: doc.shipping, quote_id: doc.quote_id, due_date: doc.due_date, payable: 0 });
               if (!inv) return;

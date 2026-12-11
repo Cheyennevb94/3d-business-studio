@@ -1,6 +1,6 @@
 # PROJECT_STATUS – 3D Business Studio
 
-Laatst bijgewerkt: 2026-12-11
+Laatst bijgewerkt: 2026-12-11 (live)
 
 ## Infrastructuur
 | Onderdeel | Status |

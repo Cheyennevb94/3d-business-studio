@@ -31,7 +31,7 @@ export function CustomerForm({ row, update, onCreated }: { row?: Row; update?: (
   const org = useOrg();
   const [local, setLocal] = useState<Record<string, any>>(row ?? { type: "private", billing_country: "BE", shipping_same: true, language: "nl" });
   const [busy, setBusy] = useState(false);
-  const [vies, setVies] = useState<{ status: string; name?: string; address?: string } | null>(null);
+  const [vies, setVies] = useState<{ status: string; name?: string; address?: string; error?: string } | null>(null);
   const v = row ?? local;
   const set = (patch: Record<string, any>) => (update ? update(patch) : setLocal((x) => ({ ...x, ...patch })));
 
@@ -115,7 +115,7 @@ export function CustomerForm({ row, update, onCreated }: { row?: Row; update?: (
             </div>
           </Field>
           <div className="self-end pb-2 text-sm">{v.peppol_capable === true ? <span className="text-emerald-600">Bereikbaar via Peppol</span> : v.peppol_capable === false ? <span className="text-amber-600">Niet gevonden op Peppol</span> : null}</div>
-          {vies?.status === "unavailable" && <div className="sm:col-span-2"><Notice tone="warn">VIES is niet bereikbaar. Je kan verder met handmatige gegevens; de btw-behandeling wordt dan niet automatisch als intracommunautair beschouwd.</Notice></div>}
+          {vies?.status === "unavailable" && <div className="sm:col-span-2"><Notice tone="warn">{vies.error ?? "VIES is niet bereikbaar."} Je kan verder met handmatige gegevens; de btw-behandeling wordt dan niet automatisch als intracommunautair beschouwd.</Notice></div>}
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-6">
