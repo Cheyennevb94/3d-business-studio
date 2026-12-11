@@ -36,3 +36,8 @@ Dat maakt de Firestore-database (europe-west1) aan, de opslag-bucket (vereist Bl
 - Externe koppelingen die gegevens van de eigenaar vereisen: Peppol-accesspoint (provider kiezen), Etsy-developer-app (keystring + shared secret), Mollie-API-sleutel.
 - Printerintegratie: Bambu Lab en Snapmaker hebben geen officiële publieke cloud-API; niet gebouwd (geen nep-functionaliteit).
 - Vercel Hobby is enkel voor niet-commercieel gebruik; voor zakelijk gebruik is Pro nodig ($20/maand) – beslissing eigenaar.
+
+## Update 11-12-2026 (namiddag)
+- Logo-upload werkt nu zonder Firebase Storage: het logo wordt in de browser verkleind (max. 512 px) en in de bedrijfsgegevens bewaard. Het verschijnt in de app en op PDF's.
+- Het label van het bedrijfsnummer volgt het land (BE ondernemingsnummer, NL KvK-nummer, DE Handelsregisternummer, FR SIREN/SIRET, enz.), in formulieren en op PDF's. Bij een klant staat het nummer nu ook op de PDF.
+- Duidelijke melding als bestandsopslag nog niet actief is.
