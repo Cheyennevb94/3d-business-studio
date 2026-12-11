@@ -129,6 +129,7 @@ export async function nextNumber(orgId: string, series: string): Promise<string 
 }
 export async function signedUrl(path: string | null | undefined, seconds = 3600) {
   if (!path) return null;
+  if (path.startsWith("data:")) return path;
   const { data } = await db().storage.from("org-files").createSignedUrl(path, seconds);
   return data?.signedUrl ?? null;
 }
@@ -136,11 +137,39 @@ export async function uploadFile(orgId: string, folder: string, file: File | Blo
   const fname = (name ?? (file as File).name ?? "bestand").replace(/[^\w.\-]+/g, "_");
   const path = `${orgId}/${folder}/${Date.now()}-${fname}`;
   const { error } = await db().storage.from("org-files").upload(path, file, { upsert: false, contentType: (file as File).type || undefined });
-  if (error) { toast.error(error.message); return null; }
+  if (error) { toast.error(storageMessage(error.message)); return null; }
   return path;
 }
 export function useSignedUrl(path: string | null | undefined) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => { let on = true; signedUrl(path).then((u) => on && setUrl(u)); return () => { on = false; }; }, [path]);
   return url;
+}
+
+/** Vertaalt Storage-fouten naar begrijpelijke taal (bv. als de opslag nog niet actief is). */
+export function storageMessage(msg: string) {
+  if (/storage\/unknown|bucket|not found|404|unauthorized|storage\/unauthorized/i.test(msg)) return "Bestandsopslag is nog niet actief. Dit wordt ingeschakeld zodra het Firebase Blaze-abonnement actief is.";
+  return msg;
+}
+
+/**
+ * Verkleint een logo in de browser tot max. 512 px en geeft een data-URL (PNG, of JPEG als PNG te groot is).
+ * Zo werkt het logo ook zonder bestandsopslag en blijft het document klein genoeg voor de database.
+ */
+export async function logoToDataUrl(file: File, max = 512): Promise<string> {
+  const src = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
+  const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Dit beeld kan niet gelezen worden.")); i.src = src; });
+  const w0 = img.naturalWidth || 512, h0 = img.naturalHeight || 512;
+  const k = Math.min(1, max / Math.max(w0, h0));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  let out = c.toDataURL("image/png");
+  if (out.length > 280_000) {
+    const j = document.createElement("canvas"); j.width = c.width; j.height = c.height;
+    const g = j.getContext("2d")!; g.fillStyle = "#ffffff"; g.fillRect(0, 0, j.width, j.height); g.drawImage(c, 0, 0);
+    out = j.toDataURL("image/jpeg", 0.85);
+  }
+  if (out.length > 700_000) throw new Error("Dit logo is te groot. Gebruik een kleiner bestand.");
+  return out;
 }

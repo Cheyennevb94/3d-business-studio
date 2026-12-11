@@ -3,6 +3,10 @@ import { Document, Page, View, Text, Image, StyleSheet } from "@react-pdf/render
 import type { DocTotals } from "../core/vat";
 import { docLabels, type DocLang } from "../i18n";
 import { formatIBAN } from "../core/payment-codes";
+import { companyId } from "../core/company-id";
+
+const idLabel = (country: string | null | undefined, fallback: string) => (!country || country === "BE" ? fallback : companyId(country).short);
+const differs = (a?: string | null, b?: string | null) => !!a && a.replace(/\D/g, "") !== (b || "").replace(/\D/g, "");
 
 export interface PdfProps {
   kind: "quote" | "invoice" | "deposit" | "final" | "proforma" | "credit_note" | "delivery_note" | "reminder";
@@ -43,7 +47,7 @@ export function DocumentPdf(p: PdfProps) {
             {p.logoUrl ? <Image src={p.logoUrl} style={s.logo} /> : <Text style={s.sellerName}>{sel.name}</Text>}
             <Text style={s.small}>{[sel.street, [sel.postal_code, sel.city].filter(Boolean).join(" "), sel.country !== "BE" ? sel.country : null].filter(Boolean).join("\n")}</Text>
             {sel.vat_number ? <Text style={s.small}>{L.vatNumber} {sel.vat_number}</Text> : null}
-            {sel.enterprise_number && sel.enterprise_number.replace(/\D/g, "") !== (sel.vat_number || "").replace(/\D/g, "") ? <Text style={s.small}>{L.enterprise} {sel.enterprise_number}</Text> : null}
+            {sel.enterprise_number && sel.enterprise_number.replace(/\D/g, "") !== (sel.vat_number || "").replace(/\D/g, "") ? <Text style={s.small}>{idLabel(sel.country, L.enterprise)} {sel.enterprise_number}</Text> : null}
             <Text style={s.small}>{[sel.email, sel.phone, sel.website].filter(Boolean).join(" · ")}</Text>
           </View>
           <View style={{ alignItems: "flex-end" }}>
@@ -59,6 +63,7 @@ export function DocumentPdf(p: PdfProps) {
             {cus.contact ? <Text>{cus.contact}</Text> : null}
             <Text>{[cus.street, [cus.postal_code, cus.city].filter(Boolean).join(" "), cus.country && cus.country !== sel.country ? cus.country : null].filter(Boolean).join("\n")}</Text>
             {cus.vat_number ? <Text>{L.vatNumber} {cus.vat_number}</Text> : null}
+            {differs(cus.enterprise_number, cus.vat_number) ? <Text>{idLabel(cus.country, L.enterprise)} {cus.enterprise_number}</Text> : null}
             {cus.shipping?.street ? <Text style={[s.small, { marginTop: 4 }]}>{`${L.delivery}: ${[cus.shipping.street, cus.shipping.postal_code, cus.shipping.city].filter(Boolean).join(", ")}`}</Text> : null}
           </View>
           <View style={s.metaBox}>

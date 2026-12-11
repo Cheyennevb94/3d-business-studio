@@ -7,6 +7,7 @@ import { insertRow, nextNumber } from "@/lib/data";
 import { COUNTRIES, type Row } from "@/lib/types";
 import { Button, Checkbox, Field, Input, Notice, Select, Textarea, Tabs, toast } from "@/components/ui";
 import { isValidBelgianEnterpriseNumber, normalizeVatNumber } from "@/lib/core/vat";
+import { companyId } from "@/lib/core/company-id";
 import { api } from "@/lib/db/client";
 
 export function CountrySelect(p: { value: string; onChange: (v: string) => void }) {
@@ -101,8 +102,8 @@ export function CustomerForm({ row, update, onCreated }: { row?: Row; update?: (
               <Button type="button" onClick={doVies} loading={busy} title="Controleer via VIES">VIES</Button>
             </div>
           </Field>
-          <Field label="Ondernemingsnummer" error={entInvalid ? "Controlegetal klopt niet" : undefined} hint={v.billing_country === "BE" ? <a className="underline" target="_blank" rel="noreferrer" href={`https://kbopub.economie.fgov.be/kbopub/zoeknummerform.html?nummer=${(v.enterprise_number || "").replace(/\D/g, "")}`}>Bekijk in KBO Public Search</a> : undefined}>
-            <Input value={v.enterprise_number ?? ""} onChange={(e) => set({ enterprise_number: e.target.value })} placeholder="0123.456.789" />
+          <Field label={companyId(v.billing_country).label} error={entInvalid ? "Controlegetal klopt niet" : undefined} hint={v.enterprise_number && companyId(v.billing_country).lookup ? <a className="underline" target="_blank" rel="noreferrer" href={companyId(v.billing_country).lookup!(v.enterprise_number)}>Opzoeken in het officiële register</a> : undefined}>
+            <Input value={v.enterprise_number ?? ""} onChange={(e) => set({ enterprise_number: e.target.value })} placeholder={companyId(v.billing_country).placeholder} />
           </Field>
           <div className="flex items-center gap-2 text-sm sm:col-span-2">
             {v.vat_validated === true && <span className="inline-flex items-center gap-1 text-emerald-600"><BadgeCheck className="size-4" /> Geldig btw-nummer (VIES){v.vat_check_name ? `: ${v.vat_check_name}` : ""}</span>}

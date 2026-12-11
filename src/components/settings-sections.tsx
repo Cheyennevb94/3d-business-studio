@@ -6,8 +6,9 @@ import type { Org } from "@/lib/types";
 import { Button, Checkbox, Field, Input, Notice, Select, Textarea, toast } from "@/components/ui";
 import { CountrySelect, checkVies } from "@/components/customer-form";
 import { isValidBelgianEnterpriseNumber, normalizeVatNumber, EU_STANDARD_RATES } from "@/lib/core/vat";
+import { companyId } from "@/lib/core/company-id";
 import { isValidIBAN } from "@/lib/core/payment-codes";
-import { uploadFile, useSignedUrl } from "@/lib/data";
+import { useSignedUrl, logoToDataUrl } from "@/lib/data";
 
 type Up = (p: Partial<Org>) => void;
 
@@ -22,7 +23,7 @@ export function CompanySection({ org, update }: { org: Org; update: Up }) {
       <Field label="Postcode *" className="sm:col-span-2"><Input value={org.postal_code ?? ""} onChange={(e) => update({ postal_code: e.target.value })} /></Field>
       <Field label="Vestigingsplaats *" className="sm:col-span-2"><Input value={org.city ?? ""} onChange={(e) => update({ city: e.target.value })} /></Field>
       <Field label="Land" className="sm:col-span-2"><CountrySelect value={org.country} onChange={(c) => update({ country: c })} /></Field>
-      <Field label="Ondernemingsnummer" className="sm:col-span-3" error={entBad ? "Controlegetal klopt niet" : undefined}><Input value={org.enterprise_number ?? ""} placeholder="0123.456.789" onChange={(e) => update({ enterprise_number: e.target.value })} /></Field>
+      <Field label={companyId(org.country).label} className="sm:col-span-3" error={entBad ? "Controlegetal klopt niet" : undefined}><Input value={org.enterprise_number ?? ""} placeholder={companyId(org.country).placeholder} onChange={(e) => update({ enterprise_number: e.target.value })} /></Field>
       <Field label="Btw-nummer" className="sm:col-span-3" hint="Ook nodig bij de vrijstellingsregeling (je hebt een btw-nummer).">
         <div className="flex gap-2">
           <Input value={org.vat_number ?? ""} placeholder="BE0123456789" onChange={(e) => update({ vat_number: e.target.value.toUpperCase() })} />
@@ -106,9 +107,10 @@ export function BrandSection({ org, update }: { org: Org; update: Up }) {
           <input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" onChange={async (e) => {
             const f = e.target.files?.[0];
             if (!f) return;
-            if (f.size > 2_000_000) return toast.error("Maximaal 2 MB.");
-            const p = await uploadFile(org.id, "branding", f);
-            if (p) update({ logo_path: p });
+            e.target.value = "";
+            if (f.size > 10_000_000) return toast.error("Maximaal 10 MB.");
+            try { update({ logo_path: await logoToDataUrl(f) }); toast.ok("Logo opgeslagen."); }
+            catch (err) { toast.error((err as Error).message); }
           }} />
         </label>
       </div>

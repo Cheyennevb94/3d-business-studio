@@ -11,6 +11,7 @@ import type { PdfProps } from "./document-pdf";
 
 async function toDataUrl(url: string | null) {
   if (!url) return null;
+  if (url.startsWith("data:")) return url;
   try {
     const res = await fetch(url);
     const blob = await res.blob();
