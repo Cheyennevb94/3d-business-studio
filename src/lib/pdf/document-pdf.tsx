@@ -62,8 +62,8 @@ export function DocumentPdf(p: PdfProps) {
             <Text style={s.bold}>{cus.name}</Text>
             {cus.contact ? <Text>{cus.contact}</Text> : null}
             <Text>{[cus.street, [cus.postal_code, cus.city].filter(Boolean).join(" "), cus.country && cus.country !== sel.country ? cus.country : null].filter(Boolean).join("\n")}</Text>
-            {cus.vat_number ? <Text>{L.vatNumber} {cus.vat_number}</Text> : null}
             {differs(cus.enterprise_number, cus.vat_number) ? <Text>{idLabel(cus.country, L.enterprise)} {cus.enterprise_number}</Text> : null}
+            {cus.vat_number ? <Text>{L.vatNumber} {cus.vat_number}</Text> : null}
             {cus.shipping?.street ? <Text style={[s.small, { marginTop: 4 }]}>{`${L.delivery}: ${[cus.shipping.street, cus.shipping.postal_code, cus.shipping.city].filter(Boolean).join(", ")}`}</Text> : null}
           </View>
           <View style={s.metaBox}>

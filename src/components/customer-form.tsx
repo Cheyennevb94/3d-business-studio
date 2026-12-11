@@ -96,14 +96,14 @@ export function CustomerForm({ row, update, onCreated }: { row?: Row; update?: (
       </div>
       {v.type === "business" && (
         <div className="grid gap-4 rounded-xl border border-line p-4 sm:grid-cols-2">
-          <Field label="Btw-nummer" hint={v.vat_checked_at ? `Gecontroleerd ${new Date(v.vat_checked_at).toLocaleDateString("nl-BE")}` : "Controleer via VIES (EU)"}>
+          <Field label={companyId(v.billing_country).label} error={entInvalid ? "Controlegetal klopt niet" : undefined} hint={v.enterprise_number && companyId(v.billing_country).lookup ? <a className="underline" target="_blank" rel="noreferrer" href={companyId(v.billing_country).lookup!(v.enterprise_number)}>Opzoeken in het officiële register</a> : undefined}>
+            <Input value={v.enterprise_number ?? ""} onChange={(e) => set({ enterprise_number: e.target.value })} placeholder={companyId(v.billing_country).placeholder} />
+          </Field>
+          <Field label="Btw-nummer (optioneel)" hint={v.vat_checked_at ? `Gecontroleerd ${new Date(v.vat_checked_at).toLocaleDateString("nl-BE")}` : "Alleen nodig voor 0% btw. Zonder btw-nummer geldt gewoon Belgische btw."}>
             <div className="flex gap-2">
               <Input value={v.vat_number ?? ""} onChange={(e) => set({ vat_number: e.target.value.toUpperCase(), vat_validated: null })} placeholder="BE0123456789" />
               <Button type="button" onClick={doVies} loading={busy} title="Controleer via VIES">VIES</Button>
             </div>
-          </Field>
-          <Field label={companyId(v.billing_country).label} error={entInvalid ? "Controlegetal klopt niet" : undefined} hint={v.enterprise_number && companyId(v.billing_country).lookup ? <a className="underline" target="_blank" rel="noreferrer" href={companyId(v.billing_country).lookup!(v.enterprise_number)}>Opzoeken in het officiële register</a> : undefined}>
-            <Input value={v.enterprise_number ?? ""} onChange={(e) => set({ enterprise_number: e.target.value })} placeholder={companyId(v.billing_country).placeholder} />
           </Field>
           <div className="flex items-center gap-2 text-sm sm:col-span-2">
             {v.vat_validated === true && <span className="inline-flex items-center gap-1 text-emerald-600"><BadgeCheck className="size-4" /> Geldig btw-nummer (VIES){v.vat_check_name ? `: ${v.vat_check_name}` : ""}</span>}
