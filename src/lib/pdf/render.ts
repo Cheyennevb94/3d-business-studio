@@ -8,6 +8,7 @@ import { docInput } from "../documents";
 import { signedUrl } from "../data";
 import type { Org } from "../types";
 import type { PdfProps } from "./document-pdf";
+import { paymentRef } from "../core/payment-codes";
 
 async function toDataUrl(url: string | null) {
   if (!url) return null;
@@ -28,7 +29,7 @@ export async function renderDocPdf(opts: { kind: PdfProps["kind"]; doc: any; lin
   let qrDataUrl: string | null = null;
   const due = totals.payable.minus(opts.kind === "reminder" ? Number(opts.doc.amount_paid ?? 0) : 0);
   if (["invoice", "deposit", "final", "proforma", "reminder"].includes(opts.kind) && seller.iban && isValidIBAN(seller.iban) && due.gt(0)) {
-    qrDataUrl = await QRCode.toDataURL(epcPayload({ name: seller.name, iban: seller.iban, bic: seller.bic, amount: due, reference: opts.doc.structured_reference, text: opts.doc.number }), { errorCorrectionLevel: "M", margin: 1, width: 300 });
+    qrDataUrl = await QRCode.toDataURL(epcPayload({ name: seller.name, iban: seller.iban, bic: seller.bic, amount: due, reference: paymentRef(opts.doc), text: opts.doc.number }), { errorCorrectionLevel: "M", margin: 1, width: 300 });
   }
   const lang = (customer.language as PdfProps["lang"]) || "nl";
   const el = createElement(DocumentPdf, {

@@ -55,3 +55,14 @@ export function epcPayload(opts: { name: string; iban: string; bic?: string | nu
     remittance || ref,
   ].join("\n");
 }
+
+/**
+ * Betalingskenmerk voor op de factuur en in de QR-code. De gestructureerde mededeling (+++…+++) is
+ * Belgisch: die gebruiken we enkel voor klanten in België. Anders is het factuurnummer het kenmerk (null hier).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function paymentRef(doc: any): string | null {
+  if (!doc?.structured_reference) return null;
+  const cc = String(doc.customer_snapshot?.country || "BE").toUpperCase();
+  return cc === "BE" ? String(doc.structured_reference) : null;
+}

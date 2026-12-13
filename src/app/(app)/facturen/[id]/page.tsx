@@ -16,6 +16,7 @@ import { buildUbl, validateDoc } from "@/lib/core/ubl";
 import { db, api } from "@/lib/db/client";
 import { fdate, today } from "@/components/list-tools";
 import { formatEUR, D } from "@/lib/core/money";
+import { paymentRef } from "@/lib/core/payment-codes";
 
 const LEGAL_TYPES = ["invoice", "deposit", "final", "credit_note"];
 
@@ -108,7 +109,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
           {!isDraft && (
             <Button icon={<Share2 className="size-4" />} loading={busy === "share"} onClick={() => run("share", async () => {
               const r = await shareOrMail(await pdf(), `${title}-${doc.number}.pdf`, doc.customer_snapshot?.email, `${title} ${doc.number} – ${org.name}`,
-                `Beste ${doc.customer_snapshot?.contact || doc.customer_snapshot?.name || ""},\n\nIn bijlage vind je ${title.toLowerCase()} ${doc.number} van ${fdate(doc.issue_date)} voor een bedrag van ${formatEUR(doc.payable)}.\n${doc.structured_reference ? `Gelieve te betalen vóór ${fdate(doc.due_date)} op ${org.iban} met mededeling ${doc.structured_reference}.\n` : ""}\nMet vriendelijke groeten,\n${org.owner_name || org.name}`);
+                `Beste ${doc.customer_snapshot?.contact || doc.customer_snapshot?.name || ""},\n\nIn bijlage vind je ${title.toLowerCase()} ${doc.number} van ${fdate(doc.issue_date)} voor een bedrag van ${formatEUR(doc.payable)}.\n${paymentRef(doc) ? `Gelieve te betalen vóór ${fdate(doc.due_date)} op ${org.iban} met mededeling ${paymentRef(doc)}.\n` : ""}\nMet vriendelijke groeten,\n${org.owner_name || org.name}`);
               if (r !== "cancelled" && !doc.sent_at) { await updateRow("invoices", doc.id, { sent_at: new Date().toISOString(), status: doc.status === "final" ? "sent" : doc.status }); reload(); }
             })}>E-mail</Button>
           )}
@@ -247,7 +248,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
 function PaymentModal({ open, onClose, invoice, outstanding, onSaved }: { open: boolean; onClose: () => void; invoice: Row; outstanding: string; onSaved: () => void }) {
   const org = useOrg();
   const [v, setV] = useState({ amount: outstanding, date: today(), method: "bank", reference: "" });
-  useEffect(() => { if (open) setV({ amount: outstanding, date: today(), method: "bank", reference: invoice.structured_reference ?? "" }); }, [open, outstanding, invoice.structured_reference]);
+  useEffect(() => { if (open) setV({ amount: outstanding, date: today(), method: "bank", reference: paymentRef(invoice) ?? "" }); }, [open, outstanding, invoice.structured_reference]);
   const methods = Object.entries(PAYMENT_METHODS).filter(([k]) => k === "bank" || k === "cash" || k === "other" || org.payment_methods?.[k]);
   return (
     <Modal open={open} onClose={onClose} title="Betaling registreren" footer={<><Button onClick={onClose}>Annuleren</Button><Button variant="primary" onClick={async () => {
@@ -271,8 +272,8 @@ function ReminderModal({ open, onClose, invoice, outstanding, onPdf }: { open: b
   const org = useOrg();
   const level = (invoice.reminder_level ?? 0) + 1;
   const def = level === 1
-    ? `Beste klant,\n\nVolgens onze gegevens is factuur ${invoice.number} van ${fdate(invoice.issue_date)} (vervaldag ${fdate(invoice.due_date)}) nog niet (volledig) betaald. Het openstaande bedrag is ${formatEUR(outstanding)}.\nWil je dit bedrag overschrijven op ${org.iban ?? ""} met mededeling ${invoice.structured_reference ?? invoice.number}? Heb je intussen al betaald, dan mag je dit bericht negeren.`
-    : `Beste klant,\n\nOndanks onze eerdere herinnering staat factuur ${invoice.number} nog open voor ${formatEUR(outstanding)}. Gelieve dit bedrag binnen 8 dagen te betalen op ${org.iban ?? ""} met mededeling ${invoice.structured_reference ?? invoice.number}.`;
+    ? `Beste klant,\n\nVolgens onze gegevens is factuur ${invoice.number} van ${fdate(invoice.issue_date)} (vervaldag ${fdate(invoice.due_date)}) nog niet (volledig) betaald. Het openstaande bedrag is ${formatEUR(outstanding)}.\nWil je dit bedrag overschrijven op ${org.iban ?? ""} met mededeling ${paymentRef(invoice) ?? invoice.number}? Heb je intussen al betaald, dan mag je dit bericht negeren.`
+    : `Beste klant,\n\nOndanks onze eerdere herinnering staat factuur ${invoice.number} nog open voor ${formatEUR(outstanding)}. Gelieve dit bedrag binnen 8 dagen te betalen op ${org.iban ?? ""} met mededeling ${paymentRef(invoice) ?? invoice.number}.`;
   const [text, setText] = useState(def);
   useEffect(() => { if (open) setText(def); }, [open, def]);
   return (

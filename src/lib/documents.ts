@@ -7,6 +7,7 @@ import type { UblDoc } from "./core/ubl";
 import type { Org, Row } from "./types";
 import { db } from "./db/client";
 import { toast } from "@/components/ui";
+import { paymentRef } from "./core/payment-codes";
 
 export function docInput(doc: Row, lines: Row[]): DocInput {
   return {
@@ -111,7 +112,7 @@ export function ublFromInvoice(inv: Row, lines: Row[], org: Org, pdfBase64?: str
     shipping: inv.shipping,
     shippingVatRate: inv.shipping_vat_rate && inv.shipping_vat_rate !== "follow" ? inv.shipping_vat_rate : "follow",
     prepaid: inv.prepaid_amount,
-    payment: { iban: s.iban, bic: s.bic, reference: inv.structured_reference, accountName: s.name, terms: inv.due_date ? `Te betalen tegen ${inv.due_date}` : null },
+    payment: { iban: s.iban, bic: s.bic, reference: paymentRef(inv) ?? inv.number, accountName: s.name, terms: inv.due_date ? `Te betalen tegen ${inv.due_date}` : null },
     pdfBase64,
   };
 }
