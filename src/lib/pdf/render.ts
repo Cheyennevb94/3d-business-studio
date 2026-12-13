@@ -28,7 +28,9 @@ export async function renderDocPdf(opts: { kind: PdfProps["kind"]; doc: any; lin
   const logoUrl = await toDataUrl(await signedUrl(seller.logo_path));
   let qrDataUrl: string | null = null;
   const due = totals.payable.minus(opts.kind === "reminder" ? Number(opts.doc.amount_paid ?? 0) : 0);
-  if (["invoice", "deposit", "final", "proforma", "reminder"].includes(opts.kind) && seller.iban && isValidIBAN(seller.iban) && due.gt(0)) {
+  if (["invoice", "deposit", "final", "proforma", "reminder"].includes(opts.kind) && seller.iban && isValidIBAN(seller.iban) && due.gt(0)
+    // QR-code (EPC/SEPA) enkel voor Belgische klanten, net als de gestructureerde mededeling
+    && String(customer.country || "BE").toUpperCase() === "BE") {
     qrDataUrl = await QRCode.toDataURL(epcPayload({ name: seller.name, iban: seller.iban, bic: seller.bic, amount: due, reference: paymentRef(opts.doc), text: opts.doc.number }), { errorCorrectionLevel: "M", margin: 1, width: 300 });
   }
   const lang = (customer.language as PdfProps["lang"]) || "nl";

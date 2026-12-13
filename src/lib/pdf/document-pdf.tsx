@@ -143,7 +143,7 @@ export function DocumentPdf(p: PdfProps) {
               <Text style={s.bold}>{L.payTo}</Text>
               <Text>IBAN {formatIBAN(sel.iban)}{sel.bic ? `  ·  BIC ${sel.bic}` : ""}</Text>
               <Text>{sel.name}</Text>
-              {paymentRef(p.doc) ? <Text style={{ marginTop: 4 }}>{L.reference}: <Text style={s.bold}>{paymentRef(p.doc)}</Text></Text> : <Text style={{ marginTop: 4 }}>{L.reference}: {p.doc.number}</Text>}
+              {paymentRef(p.doc) || p.doc.number ? <Text style={{ marginTop: 4 }}>{L.reference}: <Text style={s.bold}>{paymentRef(p.doc) || p.doc.number}</Text></Text> : null}
             </View>
             {p.qrDataUrl ? <View style={{ alignItems: "center" }}><Image src={p.qrDataUrl} style={{ width: 78, height: 78 }} /><Text style={s.small}>{L.scan}</Text></View> : null}
           </View>
