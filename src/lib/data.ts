@@ -130,15 +130,42 @@ export async function nextNumber(orgId: string, series: string): Promise<string 
 export async function signedUrl(path: string | null | undefined, seconds = 3600) {
   if (!path) return null;
   if (path.startsWith("data:")) return path;
+  if (path.startsWith("fs:")) { const b = await downloadFile(path).catch(() => null); return b ? URL.createObjectURL(b) : null; }
   const { data } = await db().storage.from("org-files").createSignedUrl(path, seconds);
   return data?.signedUrl ?? null;
 }
 export async function uploadFile(orgId: string, folder: string, file: File | Blob, name?: string) {
   const fname = (name ?? (file as File).name ?? "bestand").replace(/[^\w.\-]+/g, "_");
-  const path = `${orgId}/${folder}/${Date.now()}-${fname}`;
-  const { error } = await db().storage.from("org-files").upload(path, file, { upsert: false, contentType: (file as File).type || undefined });
-  if (error) { toast.error(storageMessage(error.message)); return null; }
-  return path;
+  if (!storageDown) {
+    const path = `${orgId}/${folder}/${Date.now()}-${fname}`;
+    const { error } = await db().storage.from("org-files").upload(path, file, { upsert: false, contentType: (file as File).type || undefined });
+    if (!error) return path;
+    storageDown = true;
+  }
+  try { return await storeInDatabase(orgId, file, fname); }
+  catch (e) { toast.error((e as Error).message); return null; }
+}
+
+/** Bewaart een bestand in stukken in de database (gratis Spark-plan, geen Firebase Storage nodig). */
+const CHUNK = 700_000;
+async function storeInDatabase(orgId: string, file: Blob, name: string): Promise<string> {
+  if (file.size > 20_000_000) throw new Error("Dit bestand is te groot (maximaal 20 MB).");
+  const chunks = Math.max(1, Math.ceil(file.size / CHUNK));
+  const { data: id, error } = await db().rpc("file_start", { p_org: orgId, p_name: name, p_mime: file.type || "application/octet-stream", p_size: file.size, p_chunks: chunks });
+  if (error || !id) throw new Error(error?.message ?? "Opslaan mislukt");
+  for (let i = 0; i < chunks; i++) {
+    const part = file.slice(i * CHUNK, (i + 1) * CHUNK);
+    const b64 = await new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => ko(r.error); r.readAsDataURL(part); });
+    const res = await db().rpc("file_chunk", { p_org: orgId, p_id: id, p_i: i, p_data: b64 });
+    if (res.error) throw new Error(res.error.message);
+  }
+  return `fs:${id}/${Date.now()}-${name}`;
+}
+
+/** Verwijdert een bestand dat in de database bewaard werd (archiefkopieën van facturen blijven altijd bewaard). */
+export async function deleteStoredFile(orgId: string, path: string) {
+  if (!path.startsWith("fs:")) return;
+  await db().rpc("file_delete", { p_org: orgId, p_id: fsId(path) });
 }
 export function useSignedUrl(path: string | null | undefined) {
   const [url, setUrl] = useState<string | null>(null);
@@ -148,7 +175,7 @@ export function useSignedUrl(path: string | null | undefined) {
 
 /** Vertaalt Storage-fouten naar begrijpelijke taal (bv. als de opslag nog niet actief is). */
 export function storageMessage(msg: string) {
-  if (/storage\/unknown|bucket|not found|404|unauthorized|storage\/unauthorized/i.test(msg)) return "Bestandsopslag is nog niet actief. Dit wordt ingeschakeld zodra het Firebase Blaze-abonnement actief is.";
+  if (/storage\/unknown|bucket|not found|404|unauthorized|storage\/unauthorized/i.test(msg)) return "Dit bestand kon niet bewaard worden. Probeer opnieuw.";
   return msg;
 }
 
@@ -178,7 +205,8 @@ export async function logoToDataUrl(file: File, max = 512): Promise<string> {
  * Upload een foto. Lukt de bestandsopslag (nog) niet, dan wordt de foto verkleind (max. 900 px, JPEG)
  * en als data-URL bewaard, zodat foto's ook zonder Firebase Storage werken.
  */
-let storageDown = false;
+// Firebase Storage vraagt het betalende Blaze-plan. Standaard uit: bestanden gaan dan in de database (gratis).
+let storageDown = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_ENABLED !== "1";
 export async function uploadImage(orgId: string, folder: string, file: File): Promise<string | null> {
   if (!storageDown) try {
     const fname = (file.name || "foto").replace(/[^\w.\-]+/g, "_");
@@ -207,3 +235,47 @@ export async function imageToDataUrl(file: File, max = 900, jpeg = true): Promis
   if (out.length > 400_000) throw new Error("Deze foto is te groot.");
   return out;
 }
+
+/** Download een bewaard bestand, ongeacht waar het staat (Storage, archief in Firestore of data-URL). */
+export async function downloadFile(path: string): Promise<Blob> {
+  if (path.startsWith("data:")) return (await fetch(path)).blob();
+  if (path.startsWith("fs:")) {
+    const id = fsId(path);
+    const { data, error } = await db().rpc("get_archived_file", { p_id: id });
+    if (error || !data) throw new Error(error?.message ?? "Bestand niet gevonden");
+    const meta = data as { data: string | null; chunks: number; mime: string };
+    const parts: string[] = [];
+    if (meta.data) parts.push(meta.data);
+    else for (let i = 0; i < meta.chunks; i++) {
+      const c = await db().rpc("file_get_chunk", { p_id: id, p_i: i });
+      if (c.error) throw new Error(c.error.message);
+      parts.push(c.data as string);
+    }
+    const bufs = parts.map((b64) => { const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8; });
+    return new Blob(bufs, { type: meta.mime });
+  }
+  const { data, error } = await db().storage.from("org-files").download(path);
+  if (error || !data) throw new Error(error?.message ?? "Bestand niet gevonden");
+  return data;
+}
+
+/**
+ * Bewaar de archiefkopie van een definitief document. Eerst in de bestandsopslag;
+ * is die niet actief, dan in de database (Firestore). Geeft het pad terug of gooit een fout.
+ */
+export async function archiveBlob(orgId: string, invoiceId: string, kind: "pdf" | "ubl", blob: Blob, name: string): Promise<string> {
+  if (!storageDown) try {
+    const path = `${orgId}/documents/${Date.now()}-${name.replace(/[^\w.\-]+/g, "_")}`;
+    const up = db().storage.from("org-files").upload(path, blob, { upsert: false, contentType: blob.type || undefined });
+    const r = await Promise.race([up, new Promise<{ error: Error }>((ok) => setTimeout(() => ok({ error: new Error("timeout") }), 10_000))]);
+    if (!r.error) return path;
+    storageDown = true;
+  } catch { storageDown = true; }
+  const b64 = await new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => ko(r.error); r.readAsDataURL(blob); });
+  const { data, error } = await db().rpc("archive_file", { p_invoice: invoiceId, p_kind: kind, p_data: b64 });
+  if (error) throw new Error(error.message);
+  return data as string;
+}
+
+/** ID van een databankbestand uit een pad als "fs:<id>/<naam>". */
+export const fsId = (path: string) => path.slice(3).split("/")[0];

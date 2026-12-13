@@ -8,6 +8,7 @@ import { Button, Card, Field, Input, Notice, PageHeader, toast } from "@/compone
 import { DOC_TYPES, EXPENSE_CATEGORIES, INVOICE_STATUS, PAYMENT_METHODS, customerName } from "@/lib/types";
 import { periodFor, toCsv, vatReturn, inPeriod } from "@/lib/reports";
 import { downloadBlob } from "@/lib/pdf/render";
+import { downloadFile } from "@/lib/data";
 
 const n = (v: any) => (v == null ? "" : Number(v));
 
@@ -73,7 +74,7 @@ export default function ExportPage() {
     const items = kind === "bon" ? d.exp.filter((e: any) => e.receipt_path).map((e: any) => ({ path: e.receipt_path, name: `${e.date}_${(e.supplier_name ?? "uitgave").replace(/\W+/g, "-")}_${e.id.slice(0, 6)}${e.receipt_path.match(/\.\w+$/)?.[0] ?? ""}` }))
       : d.inv.filter((i: any) => i[kind === "pdf" ? "pdf_path" : "ubl_path"]).map((i: any) => ({ path: i[kind === "pdf" ? "pdf_path" : "ubl_path"], name: `${DOC_TYPES[i.doc_type]}_${i.number}.${kind === "pdf" ? "pdf" : "xml"}`.replace(/[^\w.\-]+/g, "_") }));
     if (!items.length) throw new Error("Geen gearchiveerde bestanden in deze periode.");
-    for (const it of items) { const { data, error } = await sb.storage.from("org-files").download(it.path); if (error) throw new Error(error.message); zip.file(it.name, data); }
+    for (const it of items) zip.file(it.name, await downloadFile(it.path));
     downloadBlob(await zip.generateAsync({ type: "blob" }), `${kind === "bon" ? "bonnetjes" : kind}-${tag}.zip`);
     toast.ok(`${items.length} bestanden geëxporteerd.`);
   });

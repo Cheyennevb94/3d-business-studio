@@ -41,3 +41,13 @@ Dat maakt de Firestore-database (europe-west1) aan, de opslag-bucket (vereist Bl
 - Logo-upload werkt nu zonder Firebase Storage: het logo wordt in de browser verkleind (max. 512 px) en in de bedrijfsgegevens bewaard. Het verschijnt in de app en op PDF's.
 - Het label van het bedrijfsnummer volgt het land (BE ondernemingsnummer, NL KvK-nummer, DE Handelsregisternummer, FR SIREN/SIRET, enz.), in formulieren en op PDF's. Bij een klant staat het nummer nu ook op de PDF.
 - Duidelijke melding als bestandsopslag nog niet actief is.
+
+## Update 13-12-2026 – volledig gratis (Spark-plan)
+- Beslissing: geen Blaze en geen Firebase Storage. Alle bestanden gaan in Firestore:
+  - Archiefkopie van facturen (PDF + UBL): één document per bestand in `archived_files` (met sha256). Ze kunnen niet verwijderd of overschreven worden.
+  - Andere bestanden (STL/3MF, bonnetjes, inkomende e-facturen): in stukken van 700 kB in `archived_files/{id}/chunks`, max. 20 MB per bestand. Pad: `fs:<id>/<naam>`.
+  - Logo en productfoto's: verkleind als data-URL in het record.
+- Alles verloopt via `/api/rpc` (Admin SDK). Clients hebben geen rechtstreekse toegang tot `archived_files`, want de regels weigeren standaard.
+- Storage kan later weer aan met `NEXT_PUBLIC_FIREBASE_STORAGE_ENABLED=1`.
+- Facturen maken kan ook zonder eigen btw-nummer.
+- Getest tegen de emulator: archief bij definitief maken, en een STL van 1,6 MB opladen en downloaden, byte-identiek.

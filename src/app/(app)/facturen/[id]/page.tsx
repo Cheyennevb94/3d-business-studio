@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Download, Printer, Share2, FileCode2, Lock, CreditCard, Undo2, BellRing, Send, Trash2, Loader2, MoreHorizontal, Truck, ShieldCheck, Link2 } from "lucide-react";
 import { useOrg, useApp } from "@/lib/app-context";
-import { useAutosave, useRecord, useList, insertRow, deleteRow, updateRow, uploadFile } from "@/lib/data";
+import { useAutosave, useRecord, useList, insertRow, deleteRow, updateRow, archiveBlob } from "@/lib/data";
 import { DOC_TYPES, INVOICE_STATUS, PAYMENT_METHODS, type Row } from "@/lib/types";
 import { Badge, Button, Card, Field, Input, Modal, Notice, SaveIndicator, Select, Table, Td, Th, Textarea, toast } from "@/components/ui";
 import { DocEditor, useLines } from "@/components/docs/doc-editor";
@@ -61,22 +61,14 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
   async function archive(fin: Row) {
     try {
       const blob = await renderDocPdf({ kind: fin.doc_type, doc: { ...fin, terms: fin.terms || org.terms_conditions }, lines: L.lines, org, creditedNumber: credited?.number });
-      const pdfPath = fin.pdf_path ?? await uploadFile(org.id, `documents/${fin.number}`, blob, `${fin.number}.pdf`);
-      let ublPath: string | null = fin.ubl_path ?? null;
-      if (!ublPath && LEGAL_TYPES.includes(fin.doc_type)) {
+      if (!fin.pdf_path) await archiveBlob(org.id, fin.id, "pdf", blob, `${fin.number}.pdf`);
+      if (!fin.ubl_path && LEGAL_TYPES.includes(fin.doc_type)) {
         const xml = buildUbl(ublFromInvoice({ ...fin, credited_number: credited?.number, credited_date: credited?.issue_date }, L.lines, org, await blobToBase64(blob)));
-        ublPath = await uploadFile(org.id, `documents/${fin.number}`, new Blob([xml], { type: "application/xml" }), `${fin.number}.xml`);
+        await archiveBlob(org.id, fin.id, "ubl", new Blob([xml], { type: "application/xml" }), `${fin.number}.xml`);
       }
-      const patch: Record<string, string> = {};
-      if (!fin.pdf_path && pdfPath) patch.pdf_path = pdfPath;
-      if (!fin.ubl_path && ublPath) patch.ubl_path = ublPath;
-      if (Object.keys(patch).length) await updateRow("invoices", fin.id, patch);
       return true;
     } catch (e) {
-      const msg = (e as Error).message ?? "";
-      toast.error(/storage\/(unknown|bucket-not-found|project-not-found)|bucket/i.test(msg)
-        ? "Archiefkopie kon niet bewaard worden: de bestandsopslag is nog niet actief. De factuur zelf is wel definitief; archiveer later opnieuw."
-        : "Archiefkopie maken mislukt: " + msg);
+      toast.info("De archiefkopie kon nu niet bewaard worden. Je factuur is wel definitief; probeer later opnieuw. (" + ((e as Error).message ?? "") + ")");
       return false;
     }
   }

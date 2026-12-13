@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "server-only";
+import { createHash } from "node:crypto";
 import { adminDb, HttpError } from "./server";
 import { coerce, withDefaults } from "./query";
 import { makeStructuredReference } from "@/lib/core/payment-codes";
@@ -293,4 +294,74 @@ export async function webhookPeppolInbound(org: string, messageId: string, sende
     total_incl: parsed.payable ?? null, xml_path: null, parsed, provider_message_id: messageId,
   }, null)));
   return ref.id;
+}
+
+/**
+ * Archiefkopie (PDF/UBL) in Firestore bewaren zolang Firebase Storage niet actief is.
+ * Enkel voor definitieve documenten; een bestaande archiefkopie wordt nooit overschreven.
+ */
+const ARCHIVE_MAX_B64 = 950_000;
+export async function archiveFile(org: string, invoiceId: string, kind: "pdf" | "ubl", b64: string) {
+  if (kind !== "pdf" && kind !== "ubl") throw new HttpError(400, "Ongeldig bestandstype");
+  if (typeof b64 !== "string" || !b64 || b64.length > ARCHIVE_MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(b64)) throw new HttpError(400, "Bestand te groot of ongeldig voor de archiefkopie.");
+  const invRef = fs().collection("invoices").doc(invoiceId);
+  const id = `${invoiceId}_${kind}`;
+  const field = kind === "pdf" ? "pdf_path" : "ubl_path";
+  return fs().runTransaction(async (tx) => {
+    const s = await tx.get(invRef);
+    if (!s.exists || s.data()!.org_id !== org) throw new HttpError(404, "Niet gevonden");
+    const inv = s.data()!;
+    if (inv.status === "draft") throw new HttpError(400, "Alleen definitieve documenten worden gearchiveerd.");
+    if (inv[field]) return inv[field] as string;
+    const sha256 = createHash("sha256").update(Buffer.from(b64, "base64")).digest("hex");
+    tx.set(fs().collection("archived_files").doc(id), {
+      id, org_id: org, invoice_id: invoiceId, kind, mime: kind === "pdf" ? "application/pdf" : "application/xml",
+      data: b64, sha256, size: Math.floor(b64.length * 0.75), created_at: now(),
+    });
+    tx.update(invRef, { [field]: `fs:${id}`, updated_at: now() });
+    return `fs:${id}`;
+  });
+}
+export async function getArchivedFile(id: string) {
+  const s = await fs().collection("archived_files").doc(id).get();
+  if (!s.exists) throw new HttpError(404, "Niet gevonden");
+  const d = s.data()!;
+  return { org_id: d.org_id as string, mime: d.mime as string, data: (d.data ?? null) as string | null, chunks: (d.chunks ?? 0) as number, name: (d.name ?? null) as string | null, sha256: (d.sha256 ?? null) as string | null };
+}
+
+/**
+ * Gewone bestanden (foto's, bonnetjes, STL/3MF, inkomende e-facturen) in Firestore, in stukken van max. 700 kB.
+ * Zo werkt alles binnen het gratis Spark-plan, zonder Firebase Storage.
+ */
+export const FILE_MAX_BYTES = 20_000_000;
+const CHUNK_MAX_B64 = 950_000;
+export async function fileStart(org: string, name: string, mime: string, size: number, chunks: number) {
+  if (!Number.isFinite(size) || size <= 0 || size > FILE_MAX_BYTES) throw new HttpError(400, "Bestand is te groot (max. 20 MB).");
+  if (!Number.isInteger(chunks) || chunks < 1 || chunks > 40) throw new HttpError(400, "Ongeldig aantal delen.");
+  const ref = fs().collection("archived_files").doc();
+  await ref.set({ id: ref.id, org_id: org, kind: "file", name: String(name).slice(0, 200), mime: String(mime || "application/octet-stream").slice(0, 100), size, chunks, created_at: now() });
+  return ref.id;
+}
+export async function fileChunk(org: string, id: string, i: number, b64: string) {
+  const ref = fs().collection("archived_files").doc(id);
+  const s = await ref.get();
+  if (!s.exists || s.data()!.org_id !== org || s.data()!.kind !== "file") throw new HttpError(404, "Niet gevonden");
+  if (!Number.isInteger(i) || i < 0 || i >= s.data()!.chunks) throw new HttpError(400, "Ongeldig deel.");
+  if (typeof b64 !== "string" || !b64 || b64.length > CHUNK_MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(b64)) throw new HttpError(400, "Ongeldig deel.");
+  await ref.collection("chunks").doc(String(i)).set({ org_id: org, i, data: b64 });
+  return true;
+}
+export async function fileGetChunk(id: string, i: number) {
+  const c = await fs().collection("archived_files").doc(id).collection("chunks").doc(String(i)).get();
+  if (!c.exists) throw new HttpError(404, "Deel niet gevonden");
+  return c.data()!.data as string;
+}
+export async function fileDelete(org: string, id: string) {
+  const ref = fs().collection("archived_files").doc(id);
+  const s = await ref.get();
+  if (!s.exists) return false;
+  if (s.data()!.org_id !== org || s.data()!.kind !== "file") throw new HttpError(403, "Archiefkopieën van facturen kunnen niet verwijderd worden.");
+  const cs = await ref.collection("chunks").get();
+  const b = fs().batch(); cs.docs.forEach((d) => b.delete(d.ref)); b.delete(ref); await b.commit();
+  return true;
 }

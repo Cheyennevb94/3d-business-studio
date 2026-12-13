@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Calculator, Trash2, Upload, X, FileBox, Loader2 } from "lucide-react";
 import { useOrg } from "@/lib/app-context";
-import { useAutosave, useRecord, uploadFile, uploadImage, deleteRow, useSignedUrl, signedUrl } from "@/lib/data";
+import { useAutosave, useRecord, uploadFile, uploadImage, deleteStoredFile, deleteRow, useSignedUrl, signedUrl } from "@/lib/data";
 import { toast } from "@/components/ui";
 import { MATERIALS, type Row } from "@/lib/types";
 import { Button, Card, Checkbox, Field, Input, PageHeader, SaveIndicator, Select, Textarea } from "@/components/ui";
@@ -57,7 +57,7 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
                   for (const f of files) {
                     const x = await uploadImage(org.id, `products/${p.id}`, f);
                     if (!x) continue;
-                    if (x.startsWith("data:") && inline + paths.filter((y) => y.startsWith("data:")).length >= 5) { toast.error("Maximaal 5 foto's zolang de bestandsopslag niet actief is."); break; }
+                    if (x.startsWith("data:") && inline + paths.filter((y) => y.startsWith("data:")).length >= 5) { toast.error("Maximaal 5 foto's per product."); break; }
                     paths.push(x);
                   }
                   if (paths.length) toast.ok(paths.length === 1 ? "Foto toegevoegd." : `${paths.length} foto's toegevoegd.`);
@@ -67,12 +67,12 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
             </div>
             <div className="mt-4 space-y-2">
               {(p.files ?? []).map((path: string) => (
-                <div key={path} className="flex items-center gap-2 text-sm"><FileBox className="size-4 text-muted" /><button className="underline" onClick={async () => { const u = await signedUrl(path); if (u) window.open(u); }}>{path.split("/").pop()?.replace(/^\d+-/, "")}</button><button onClick={() => update({ files: p.files.filter((x: string) => x !== path) })} className="text-muted hover:text-red-500"><X className="size-3" /></button></div>
+                <div key={path} className="flex items-center gap-2 text-sm"><FileBox className="size-4 text-muted" /><button className="underline" onClick={async () => { const u = await signedUrl(path); if (u) window.open(u); }}>{path.split("/").pop()?.replace(/^\d+-/, "")}</button><button onClick={() => { update({ files: p.files.filter((x: string) => x !== path) }); void deleteStoredFile(org.id, path); }} className="text-muted hover:text-red-500"><X className="size-3" /></button></div>
               ))}
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-panel2"><Upload className="size-4" />STL / 3MF toevoegen
                 <input type="file" accept=".stl,.3mf,.gcode,.step,.obj" multiple className="hidden" onChange={async (e) => {
                   const paths: string[] = [];
-                  for (const f of Array.from(e.target.files ?? [])) { if (f.size > 50_000_000) continue; const x = await uploadFile(org.id, `products/${p.id}/files`, f); if (x) paths.push(x); }
+                  for (const f of Array.from(e.target.files ?? [])) { if (f.size > 20_000_000) { toast.error(`${f.name} is te groot (max. 20 MB).`); continue; } const x = await uploadFile(org.id, `products/${p.id}/files`, f); if (x) paths.push(x); }
                   update({ files: [...(p.files ?? []), ...paths] });
                 }} />
               </label>
