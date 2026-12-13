@@ -186,19 +186,19 @@ export function storageMessage(msg: string) {
 export async function logoToDataUrl(file: File, max = 512): Promise<string> {
   const src = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
   const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Dit beeld kan niet gelezen worden.")); i.src = src; });
-  const w0 = img.naturalWidth || 512, h0 = img.naturalHeight || 512;
-  const k = Math.min(1, max / Math.max(w0, h0));
-  const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
-  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-  let out = c.toDataURL("image/png");
-  if (out.length > 280_000) {
-    const j = document.createElement("canvas"); j.width = c.width; j.height = c.height;
-    const g = j.getContext("2d")!; g.fillStyle = "#ffffff"; g.fillRect(0, 0, j.width, j.height); g.drawImage(c, 0, 0);
-    out = j.toDataURL("image/jpeg", 0.85);
+  const w0 = img.naturalWidth || max, h0 = img.naturalHeight || max;
+  // Altijd PNG (transparantie blijft behouden). Te groot? Dan kleiner schalen in plaats van naar JPEG om te zetten.
+  for (const size of [max, 400, 320, 256, 200]) {
+    const k = Math.min(1, size / Math.max(w0, h0));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
+    const g = c.getContext("2d")!;
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const out = c.toDataURL("image/png");
+    if (out.length <= 300_000) return out;
   }
-  if (out.length > 700_000) throw new Error("Dit logo is te groot. Gebruik een kleiner bestand.");
-  return out;
+  throw new Error("Dit logo is te groot. Gebruik een eenvoudiger of kleiner bestand.");
 }
 
 /**

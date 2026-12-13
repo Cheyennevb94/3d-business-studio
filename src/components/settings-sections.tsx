@@ -102,7 +102,7 @@ export function BrandSection({ org, update }: { org: Org; update: Up }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-4">
-        <div className="grid size-24 place-items-center overflow-hidden rounded-xl border border-line bg-white">{logo ? <img src={logo} alt="Logo" className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-muted">Geen logo</span>}</div>
+        <div className="grid size-24 place-items-center overflow-hidden rounded-xl border border-line bg-white" style={{ backgroundImage: "linear-gradient(45deg,#e5e7eb 25%,transparent 25%,transparent 75%,#e5e7eb 75%),linear-gradient(45deg,#e5e7eb 25%,transparent 25%,transparent 75%,#e5e7eb 75%)", backgroundSize: "12px 12px", backgroundPosition: "0 0,6px 6px" }}>{logo ? <img src={logo} alt="Logo" className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-muted">Geen logo</span>}</div>
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-medium hover:bg-panel2">
           <Upload className="size-4" />Logo uploaden
           <input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" onChange={async (e) => {
