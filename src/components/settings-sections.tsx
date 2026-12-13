@@ -55,6 +55,7 @@ export function VatSection({ org, update }: { org: Org; update: Up }) {
           <option value="exempt_art44">Vrijgesteld (art. 44)</option>
         </Select>
       </Field>
+      {!org.vat_number && org.vat_regime === "normal" && <Notice tone="info">Nog geen btw-nummer? Je kunt gewoon facturen maken. Val je onder de vrijstellingsregeling voor kleine ondernemingen, kies die dan hierboven: dan komt er geen btw op je facturen en wordt de verplichte vermelding automatisch toegevoegd.</Notice>}
       {org.vat_regime === "franchise" && <Notice tone="warn">Onder de vrijstellingsregeling reken je geen btw aan en mag je geen btw aftrekken. Op elke factuur verschijnt automatisch “Bijzondere vrijstellingsregeling kleine ondernemingen”. Ook jij valt sinds 1/1/2026 onder de verplichting om B2B-facturen elektronisch (Peppol) te versturen en te ontvangen.</Notice>}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Standaard btw-tarief"><Select value={String(org.default_vat_rate)} onChange={(e) => update({ default_vat_rate: Number(e.target.value) })}><option value="21">21%</option><option value="12">12%</option><option value="6">6%</option><option value="0">0%</option></Select></Field>

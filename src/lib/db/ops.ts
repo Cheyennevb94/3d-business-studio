@@ -59,7 +59,6 @@ export async function finalizeInvoice(org: string, id: string, uid: string) {
     const orgS = await tx.get(fs().collection("organizations").doc(org));
     const o = orgS.data()!;
     if (["invoice", "deposit", "final", "credit_note"].includes(inv.doc_type)) {
-      if (!o.vat_number && o.vat_regime === "normal") throw new HttpError(400, "Vul eerst je btw-nummer in bij Instellingen.");
       if (!o.street || !o.city) throw new HttpError(400, "Vul eerst je bedrijfsadres in bij Instellingen.");
     }
     const series = seriesOf(inv.doc_type);
